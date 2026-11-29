@@ -23,14 +23,11 @@ export function EquipmentTab({ terminalId, equipmentTypes, units, reload }: {
 
   const typeColumns = useMemo<ColumnDef<Row<EquipmentDomain>>[]>(() => [
     { id: "label", header: "Name", cell: ({ row }) => <span className="font-medium">{row.original.record.label}</span> },
-    { id: "code", header: "Code", cell: ({ row }) => <code className="text-xs text-gray-600">{row.original.record.equipmentType}</code> },
     { id: "duration", header: "Default duration", cell: ({ row }) => `${row.original.record.defaultDurationMins} min` },
-    { id: "gangs", header: "Gangs per job", cell: ({ row }) => row.original.record.gangsRequired },
     {
       id: "units", header: "Units",
       cell: ({ row }) => units.filter((u) => u.record.equipmentType?.toUpperCase() === row.original.record.equipmentType).length,
     },
-    { id: "active", header: "Status", cell: ({ row }) => <StatusBadge on={row.original.record.active !== false} onLabel="Active" offLabel="Inactive" /> },
     {
       id: "actions", header: () => <span className="sr-only">Actions</span>,
       cell: ({ row }) => (
@@ -75,7 +72,7 @@ export function EquipmentTab({ terminalId, equipmentTypes, units, reload }: {
       <section className="grid gap-3">
         <SectionHeader
           title="Equipment types"
-          description="Kinds of equipment and how long a job takes by default. Transportation Coordinators pick from the active types."
+          description="Kinds of equipment and how long a job takes by default."
           action={<Button onClick={() => setTypeDialog({ item: null })}><Plus /> Add Equipment Type</Button>}
         />
         <ResourceTable columns={typeColumns} data={equipmentTypes} emptyText="No equipment types yet." />

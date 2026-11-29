@@ -3,7 +3,7 @@ import { ColumnDef } from "@tanstack/react-table"
 import { Pencil, Plus } from "lucide-react"
 import type { TerminalHours } from "../terminal-resource/terminal-resource-manager-client"
 import type { ClosureDomain } from "../terminal-resource/closure-domain"
-import { DAYS, DAY_LABELS, formatDate, formatIntervals } from "../terminal-resource/capacity-format"
+import { DAYS, DAY_LABELS, formatDate, formatIntervals, timeZoneLabel } from "../terminal-resource/capacity-format"
 import { Button } from "../ui/button"
 import { ResourceTable } from "./resource-table"
 import { WeeklyHoursDialog } from "./weekly-hours-dialog"
@@ -45,7 +45,7 @@ export function HoursTab({ terminal, closures, reload }: {
       <section className="grid gap-3">
         <SectionHeader
           title="Weekly hours"
-          description={`When the terminal is open each week${terminal.timezone ? `, in ${terminal.timezone} time` : ""}.`}
+          description="When the terminal is open each week."
           action={
             <Button variant="outline" onClick={() => setEditingHours(true)} disabled={!terminal.configured}>
               <Pencil /> Edit Hours
@@ -58,6 +58,10 @@ export function HoursTab({ terminal, closures, reload }: {
           </p>
         )}
         <div className="bg-white border rounded-xl divide-y">
+          <div className="grid grid-cols-[8rem_1fr] gap-4 px-4 py-3 text-sm bg-gray-50/50">
+            <span className="font-medium">Time zone</span>
+            <span className={terminal.timezone ? "" : "text-gray-500"}>{timeZoneLabel(terminal.timezone)}</span>
+          </div>
           {DAYS.map((day) => (
             <div key={day} className="grid grid-cols-[8rem_1fr] gap-4 px-4 py-3 text-sm">
               <span className="font-medium">{DAY_LABELS[day]}</span>

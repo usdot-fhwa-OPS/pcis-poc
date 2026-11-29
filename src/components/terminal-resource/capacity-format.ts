@@ -10,6 +10,25 @@ export const DAY_SHORT: Record<DayCode, string> = {
 };
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const WEEK_NUMBERS = ["FIRST", "SECOND", "THIRD", "FOURTH", "LAST"] as const;
+// U.S. port time zones, by IANA name. A terminal's stored zone that isn't listed is still shown.
+export const TIME_ZONES: { value: string, label: string }[] = [
+  { value: "America/New_York", label: "Eastern Time" },
+  { value: "America/Chicago", label: "Central Time" },
+  { value: "America/Denver", label: "Mountain Time" },
+  { value: "America/Phoenix", label: "Mountain Time – Arizona (no daylight saving)" },
+  { value: "America/Los_Angeles", label: "Pacific Time" },
+  { value: "America/Anchorage", label: "Alaska Time" },
+  { value: "Pacific/Honolulu", label: "Hawaii Time" },
+  { value: "America/Puerto_Rico", label: "Atlantic Time – Puerto Rico" },
+  { value: "Pacific/Guam", label: "Chamorro Time – Guam" },
+]
+
+export function timeZoneLabel(tz: string | null | undefined): string {
+  if (!tz) return "Not set"
+  const known = TIME_ZONES.find((z) => z.value === tz)
+  return known ? `${known.label} (${tz})` : tz
+}
+
 export const OUTAGE_REASONS = ["Maintenance", "Equipment malfunction", "Labor shortage"];
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

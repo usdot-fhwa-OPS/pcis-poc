@@ -4,6 +4,8 @@ import { Label } from "../ui/label"
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { Field } from "./form-dialog"
+import { DatePicker } from "./pickers"
+import { Button } from "../ui/button"
 import { parseDays, Recurrence } from "./capacity-rules"
 
 type Frequency = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY"
@@ -153,8 +155,13 @@ export function RecurrenceEditor({ value, onChange, daysText, setDaysText, start
 
       {value && (
         <Field label="Ends" htmlFor="repeat-until" hint="Leave blank to repeat with no end date.">
-          <Input id="repeat-until" type="date" className="w-48" value={value.until ?? ""} min={startDate || undefined}
-            onChange={(e) => set({ until: e.target.value || undefined })} />
+          <div className="flex items-center gap-2">
+            <DatePicker id="repeat-until" className="w-56" value={value.until ?? ""} minDate={startDate || undefined}
+              placeholder="No end date" onChange={(until) => set({ until })} />
+            {value.until && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => set({ until: undefined })}>Clear</Button>
+            )}
+          </div>
         </Field>
       )}
 

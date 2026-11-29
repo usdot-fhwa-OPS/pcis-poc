@@ -49,7 +49,7 @@ export function GangsTab({ terminalId, gangs, equipmentTypes, reload }: {
     <div className="grid gap-3">
       <SectionHeader
         title="Gangs"
-        description="Crews you assign when you confirm a visit. A gang can be on more than one visit at a time; take it offline with an outage."
+        description="Crews you assign when you confirm a visit."
         action={<Button onClick={() => setDialog({ item: null })}><Plus /> Add Gang</Button>}
       />
       <ResourceTable columns={columns} data={gangs} emptyText="No gangs yet." />

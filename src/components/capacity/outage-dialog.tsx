@@ -8,6 +8,7 @@ import { OUTAGE_REASONS } from "../terminal-resource/capacity-format"
 import { Input } from "../ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "../ui/select"
 import { Field, FormDialog } from "./form-dialog"
+import { DateTimePicker } from "./pickers"
 import { RecurrenceEditor } from "./recurrence-editor"
 import { Recurrence, recurrenceProblem } from "./capacity-rules"
 import type { Row } from "./use-capacity-data"
@@ -55,9 +56,15 @@ export function OutageDialog({ terminalId, timezone, outage, units, gangs, open,
   }, [open, outage])
 
   const reason = reasonChoice === OTHER ? otherReason.trim() : reasonChoice
-  const effectiveEndDate = endDate || startDate
   const startAt = startDate && startTime ? `${startDate}T${startTime}:00` : ""
-  const endAt = effectiveEndDate && endTime ? `${effectiveEndDate}T${endTime}:00` : ""
+  const endAt = endDate && endTime ? `${endDate}T${endTime}:00` : ""
+
+  // Picking a start fills in an empty (or earlier) end date, since most outages end the same day.
+  function changeStart({ date, time }: { date: string, time: string }) {
+    setStartDate(date)
+    setStartTime(time)
+    if (date && (!endDate || endDate < date)) setEndDate(date)
+  }
   const problem =
     startAt && endAt && endAt <= startAt ? "The outage must end after it starts." :
     recurrenceProblem(recurrence, startDate)
@@ -134,17 +141,17 @@ export function OutageDialog({ terminalId, timezone, outage, units, gangs, open,
       </Field>
 
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Starts" htmlFor="outage-start-date" required>
-          <div className="flex gap-2">
-            <Input id="outage-start-date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-            <Input type="time" aria-label="Start time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-32" required />
-          </div>
+        <Field label="Starts" htmlFor="outage-start" required>
+          <DateTimePicker id="outage-start" date={startDate} time={startTime} onChange={changeStart} />
         </Field>
-        <Field label="Ends" htmlFor="outage-end-date" required hint="Blank date = same day.">
-          <div className="flex gap-2">
-            <Input id="outage-end-date" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
-            <Input type="time" aria-label="End time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-32" required />
-          </div>
+        <Field label="Ends" htmlFor="outage-end" required>
+          <DateTimePicker
+            id="outage-end"
+            date={endDate}
+            time={endTime}
+            minDate={startDate || undefined}
+            onChange={({ date, time }) => { setEndDate(date); setEndTime(time) }}
+          />
         </Field>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">

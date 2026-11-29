@@ -100,6 +100,7 @@ export type TerminalHours = {
 export const listTerminalHours = (terminalId?: string) =>
     request<TerminalHours[]>("GET", listPath("/listTerminalHours", terminalId));
 
-// Updates only weeklyHours on the terminal's BerthConfig record.
-export const saveTerminalHours = (terminalId: string, weeklyHours: Partial<WeeklyHours>) =>
-    request<{ terminalId: string, weeklyHours: WeeklyHours }>("PUT", "/saveTerminalHours", { terminalId, weeklyHours });
+// Updates only weeklyHours (and timezone, when given) on the terminal's BerthConfig record.
+export const saveTerminalHours = (terminalId: string, weeklyHours: Partial<WeeklyHours>, timezone?: string) =>
+    request<{ terminalId: string, weeklyHours: WeeklyHours, timezone: string | null }>(
+        "PUT", "/saveTerminalHours", { terminalId, weeklyHours, ...(timezone ? { timezone } : {}) });

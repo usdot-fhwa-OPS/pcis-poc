@@ -4,6 +4,7 @@ import { createClosure, OpenInterval, updateTerminalResource } from "../terminal
 import type { ClosureDomain } from "../terminal-resource/closure-domain"
 import { formatDate } from "../terminal-resource/capacity-format"
 import { Input } from "../ui/input"
+import { DatePicker } from "./pickers"
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group"
 import { Label } from "../ui/label"
 import { Field, FormDialog } from "./form-dialog"
@@ -70,8 +71,8 @@ export function ClosureDialog({ terminalId, closure, open, onClose, onDone }: {
       onClose={onClose}
       onSubmit={handleSave}
     >
-      <Field label="Date" htmlFor="closure-date" required hint={date ? formatDate(date) : undefined}>
-        <Input id="closure-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={Boolean(closure)} required />
+      <Field label="Date" htmlFor="closure-date" required hint={closure ? "The date can't be changed. Delete this closure and add a new one instead." : undefined}>
+        <DatePicker id="closure-date" value={date} onChange={setDate} disabled={Boolean(closure)} className="w-56" />
       </Field>
       <Field label="Reason" htmlFor="closure-reason" required>
         <Input id="closure-reason" value={reason} maxLength={100} onChange={(e) => setReason(e.target.value)} placeholder="For example: Christmas Day" required />
@@ -88,7 +89,7 @@ export function ClosureDialog({ terminalId, closure, open, onClose, onDone }: {
           </div>
         </RadioGroup>
       </Field>
-      {reduced && <IntervalEditor id="closure-hours" intervals={intervals} onChange={setIntervals} addLabel="Add a break" />}
+      {reduced && <IntervalEditor intervals={intervals} onChange={setIntervals} addLabel="Add a break" />}
     </FormDialog>
   )
 }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { saveTerminalHours, TerminalHours, WeeklyHours } from "../terminal-resource/terminal-resource-manager-client"
-import { DAYS, DAY_LABELS } from "../terminal-resource/capacity-format"
+import { DAYS, DAY_LABELS, TIME_ZONES } from "../terminal-resource/capacity-format"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { Checkbox } from "../ui/checkbox"
-import { FormDialog } from "./form-dialog"
+import { Field, FormDialog } from "./form-dialog"
 import { IntervalEditor } from "./interval-editor"
 import { intervalsProblem } from "./capacity-rules"
 
@@ -15,20 +16,25 @@ export function WeeklyHoursDialog({ terminal, open, onClose, onDone }: {
   onDone: () => void | Promise<void>
 }) {
   const [hours, setHours] = useState<WeeklyHours>(terminal.weeklyHours)
+  const [timezone, setTimezone] = useState(terminal.timezone ?? "")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (open) { setHours(structuredClone(terminal.weeklyHours)); setError(null) }
+    if (open) { setHours(structuredClone(terminal.weeklyHours)); setTimezone(terminal.timezone ?? ""); setError(null) }
   }, [open, terminal])
 
+  // Keep a stored zone that isn't in the list selectable.
+  const zoneOptions = timezone && !TIME_ZONES.some((z) => z.value === timezone)
+    ? [...TIME_ZONES, { value: timezone, label: timezone }]
+    : TIME_ZONES
   const problem = DAYS.map((d) => intervalsProblem(hours[d], DAY_LABELS[d])).find(Boolean) ?? null
 
   async function handleSave() {
     setIsSubmitting(true)
     setError(null)
     try {
-      await saveTerminalHours(terminal.terminalId, hours)
+      await saveTerminalHours(terminal.terminalId, hours, timezone || undefined)
       toast.success("Weekly hours saved")
       await onDone()
       onClose()
@@ -46,15 +52,20 @@ export function WeeklyHoursDialog({ terminal, open, onClose, onDone }: {
       title="Edit Weekly Hours"
       submitLabel="Save Hours"
       isSubmitting={isSubmitting}
-      canSubmit={!problem}
+      canSubmit={!problem && Boolean(timezone)}
       error={error ?? problem}
       onClose={onClose}
       onSubmit={handleSave}
     >
-      <p className="text-gray-600">
-        Times are in the terminal's local time{terminal.timezone ? ` (${terminal.timezone})` : ""}. Use holiday and
-        closure dates below for one-off changes.
-      </p>
+      <Field label="Time zone" required hint="Hours, closures and outages are all in this time zone.">
+        <Select value={timezone || undefined} onValueChange={setTimezone}>
+          <SelectTrigger aria-label="Time zone"><SelectValue placeholder="Choose a time zone" /></SelectTrigger>
+          <SelectContent>
+            {zoneOptions.map((z) => <SelectItem key={z.value} value={z.value}>{z.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </Field>
+      <p className="text-gray-600">Use holiday and closure dates for one-off changes.</p>
       <div className="grid gap-3">
         {DAYS.map((day) => {
           const closed = hours[day].length === 0
@@ -76,7 +87,6 @@ export function WeeklyHoursDialog({ terminal, open, onClose, onDone }: {
                 <p className="pt-2 text-gray-500">Closed all day</p>
               ) : (
                 <IntervalEditor
-                  id={`hours-${day}`}
                   intervals={hours[day]}
                   onChange={(next) => setHours({ ...hours, [day]: next })}
                   addLabel="Add a break"
