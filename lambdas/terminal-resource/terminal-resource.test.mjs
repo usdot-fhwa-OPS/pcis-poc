@@ -125,11 +125,11 @@ beforeEach(() => {
     },
     getUser: async (username) => ({ username, attributes: USERS[username] }),
   });
-  db.seed(item("EQTYPE#FORKLIFT", { entityType: "EQTYPE", equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, gangsRequired: 1, active: true }));
-  db.seed(item("EQTYPE#CRANE", { entityType: "EQTYPE", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, gangsRequired: 1, active: true }));
+  db.seed(item("EQTYPE#FORKLIFT", { entityType: "EQTYPE", equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, active: true }));
+  db.seed(item("EQTYPE#CRANE", { entityType: "EQTYPE", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: true }));
   db.seed(item("UNIT#u1", { entityType: "UNIT", unitId: "u1", name: "Forklift 1", equipmentType: "Forklift", inService: true }));
   db.seed(item("GANG#g1", { entityType: "GANG", gangId: "g1", name: "Gang A", equipmentType: ["FORKLIFT"], active: true }));
-  db.seed({ terminalId: "PMT", sk: "EQTYPE#CRANE", record: { entityType: "EQTYPE", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, gangsRequired: 1, active: true } });
+  db.seed({ terminalId: "PMT", sk: "EQTYPE#CRANE", record: { entityType: "EQTYPE", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: true } });
 });
 
 describe("authentication and access", () => {
@@ -198,8 +198,16 @@ describe("equipment types", () => {
     const r = await call("POST /createEquipment", { body: { terminalId: "NNMT", equipmentType: "Heavy-lift crane", label: "Heavy-Lift Crane", defaultDurationMins: "180" } });
     assert.equal(r.status, 201);
     assert.equal(r.body.sk, "EQTYPE#HEAVY_LIFT_CRANE");
-    assert.deepEqual(r.body.record, { entityType: "EQTYPE", equipmentType: "HEAVY_LIFT_CRANE", label: "Heavy-Lift Crane", defaultDurationMins: 180, gangsRequired: 1, active: true });
+    assert.deepEqual(r.body.record, { entityType: "EQTYPE", equipmentType: "HEAVY_LIFT_CRANE", label: "Heavy-Lift Crane", defaultDurationMins: 180, active: true });
     assert.equal(r.body.createdBy, "to@nnmt.test");
+  });
+
+  test("gangsRequired is no longer stored, and an old value is dropped on save", async () => {
+    db.seed(item("EQTYPE#OLD", { entityType: "EQTYPE", equipmentType: "OLD", label: "Old", defaultDurationMins: 30, gangsRequired: 2, active: true }));
+    const created = await call("POST /createEquipment", { body: { terminalId: "NNMT", equipmentType: "NEW", label: "New", defaultDurationMins: 30, gangsRequired: 3 } });
+    assert.equal(created.body.record.gangsRequired, undefined);
+    await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "EQTYPE#OLD", record: { label: "Older" } } });
+    assert.equal(db.get("NNMT", "EQTYPE#OLD").record.gangsRequired, undefined);
   });
 
   test("a duplicate is 409, not 500", async () => {
@@ -211,7 +219,6 @@ describe("equipment types", () => {
     for (const body of [
       { terminalId: "NNMT", equipmentType: "X", label: "", defaultDurationMins: 60 },
       { terminalId: "NNMT", equipmentType: "X", label: "X", defaultDurationMins: 0 },
-      { terminalId: "NNMT", equipmentType: "X", label: "X", defaultDurationMins: 60, gangsRequired: 11 },
       { terminalId: "NNMT", equipmentType: "9X", label: "X", defaultDurationMins: 60 },
       { terminalId: "NNMT", equipmentType: "X", label: "X", defaultDurationMins: 60, active: "yes" },
     ]) {

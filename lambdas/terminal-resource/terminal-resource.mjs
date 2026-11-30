@@ -278,7 +278,6 @@ const CLEANERS = {
       equipmentType: equipmentCode(input.equipmentType),
       label: text(input.label, "label"),
       defaultDurationMins: integer(input.defaultDurationMins, "defaultDurationMins", 1, 1440),
-      gangsRequired: integer(input.gangsRequired ?? 1, "gangsRequired", 0, 10),
       active: boolean(input.active, "active", true),
     };
   },
