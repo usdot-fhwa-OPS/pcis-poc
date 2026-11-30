@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { saveTerminalHours, TerminalHours, WeeklyHours } from "../terminal-resource/terminal-resource-manager-client"
-import { DAYS, DAY_LABELS, TIME_ZONES } from "../terminal-resource/capacity-format"
+import { DAYS, DAY_LABELS, TIME_ZONES, timeZoneLabel } from "../terminal-resource/capacity-format"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { Checkbox } from "../ui/checkbox"
 import { Field, FormDialog } from "./form-dialog"
@@ -57,11 +57,11 @@ export function WeeklyHoursDialog({ terminal, open, onClose, onDone }: {
       onClose={onClose}
       onSubmit={handleSave}
     >
-      <Field label="Time zone" required hint="Hours, closures and outages are all in this time zone.">
+      <Field label="Time Zone" required hint="Hours, closures and outages are all in this time zone.">
         <Select value={timezone || undefined} onValueChange={setTimezone}>
-          <SelectTrigger aria-label="Time zone"><SelectValue placeholder="Choose a time zone" /></SelectTrigger>
+          <SelectTrigger aria-label="Time Zone"><SelectValue placeholder="Choose a time zone" /></SelectTrigger>
           <SelectContent>
-            {zoneOptions.map((z) => <SelectItem key={z.value} value={z.value}>{z.label}</SelectItem>)}
+            {zoneOptions.map((z) => <SelectItem key={z.value} value={z.value}>{timeZoneLabel(z.value)}</SelectItem>)}
           </SelectContent>
         </Select>
       </Field>

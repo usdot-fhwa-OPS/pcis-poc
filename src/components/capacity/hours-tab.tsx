@@ -44,7 +44,7 @@ export function HoursTab({ terminal, closures, reload }: {
     <div className="grid gap-8">
       <section className="grid gap-3">
         <SectionHeader
-          title="Weekly hours"
+          title="Weekly Hours"
           description="When the terminal is open each week."
           action={
             <Button variant="outline" onClick={() => setEditingHours(true)} disabled={!terminal.configured}>
@@ -59,7 +59,7 @@ export function HoursTab({ terminal, closures, reload }: {
         )}
         <div className="bg-white border rounded-xl divide-y">
           <div className="grid grid-cols-[8rem_1fr] gap-4 px-4 py-3 text-sm bg-gray-50/50">
-            <span className="font-medium">Time zone</span>
+            <span className="font-medium">Time Zone</span>
             <span className={terminal.timezone ? "" : "text-gray-500"}>{timeZoneLabel(terminal.timezone)}</span>
           </div>
           {DAYS.map((day) => (
@@ -73,7 +73,7 @@ export function HoursTab({ terminal, closures, reload }: {
 
       <section className="grid gap-3">
         <SectionHeader
-          title="Holidays and closures"
+          title="Holidays and Closures"
           description="Dates when the terminal is closed or open shorter hours. These replace the weekly hours for that date."
           action={<Button onClick={() => setClosureDialog({ closure: null })}><Plus /> Add Closure</Button>}
         />

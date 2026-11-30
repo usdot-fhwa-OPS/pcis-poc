@@ -4,7 +4,7 @@ import { createOutage, updateTerminalResource } from "../terminal-resource/termi
 import type { GangDomain } from "../terminal-resource/gang-domain"
 import type { OutageDomain } from "../terminal-resource/outage-domain"
 import type { UnitDomain } from "../terminal-resource/unit-domain"
-import { OUTAGE_REASONS } from "../terminal-resource/capacity-format"
+import { OUTAGE_REASONS, displayTimeZone } from "../terminal-resource/capacity-format"
 import { Input } from "../ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "../ui/select"
 import { Field, FormDialog } from "./form-dialog"
@@ -155,7 +155,7 @@ export function OutageDialog({ terminalId, timezone, outage, units, gangs, open,
         </Field>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">
-        Terminal local time{timezone ? ` (${timezone})` : ""}. For a repeating outage, these are the first occurrence.
+        Terminal local time{timezone ? ` (${displayTimeZone(timezone)})` : ""}. For a repeating outage, these are the first occurrence.
       </p>
 
       <RecurrenceEditor value={recurrence} onChange={setRecurrence} daysText={daysText} setDaysText={setDaysText} startDate={startDate} />

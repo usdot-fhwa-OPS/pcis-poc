@@ -4,7 +4,7 @@ import { Plus } from "lucide-react"
 import type { GangDomain } from "../terminal-resource/gang-domain"
 import type { OutageDomain } from "../terminal-resource/outage-domain"
 import type { UnitDomain } from "../terminal-resource/unit-domain"
-import { describeRecurrence, formatSpan } from "../terminal-resource/capacity-format"
+import { describeRecurrence, displayTimeZone, formatSpan } from "../terminal-resource/capacity-format"
 import { Button } from "../ui/button"
 import { ResourceTable } from "./resource-table"
 import { OutageDialog } from "./outage-dialog"
@@ -61,7 +61,7 @@ export function OutagesTab({ terminalId, timezone, outages, units, gangs, reload
     <div className="grid gap-3">
       <SectionHeader
         title="Outages"
-        description={`Times a unit or gang is offline for breakdowns, maintenance or labor shortages. Terminal local time${timezone ? ` (${timezone})` : ""}.`}
+        description={`Times a unit or gang is offline for breakdowns, maintenance or labor shortages. Terminal local time${timezone ? ` (${displayTimeZone(timezone)})` : ""}.`}
         action={<Button onClick={() => setDialog({ item: null })} disabled={units.length + gangs.length === 0}><Plus /> Add Outage</Button>}
       />
       <ResourceTable columns={columns} data={outages} emptyText="No outages scheduled." />

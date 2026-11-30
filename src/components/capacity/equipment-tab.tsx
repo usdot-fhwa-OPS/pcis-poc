@@ -71,7 +71,7 @@ export function EquipmentTab({ terminalId, equipmentTypes, units, reload }: {
     <div className="grid gap-8">
       <section className="grid gap-3">
         <SectionHeader
-          title="Equipment types"
+          title="Equipment Types"
           description="Kinds of equipment and how long a job takes by default."
           action={<Button onClick={() => setTypeDialog({ item: null })}><Plus /> Add Equipment Type</Button>}
         />

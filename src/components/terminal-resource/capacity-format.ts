@@ -23,10 +23,15 @@ export const TIME_ZONES: { value: string, label: string }[] = [
   { value: "Pacific/Guam", label: "Chamorro Time – Guam" },
 ]
 
+// "America/New_York" -> "America/New York". Display only; the stored value keeps the IANA name.
+export function displayTimeZone(tz: string): string {
+  return tz.replace(/_/g, " ")
+}
+
 export function timeZoneLabel(tz: string | null | undefined): string {
   if (!tz) return "Not set"
   const known = TIME_ZONES.find((z) => z.value === tz)
-  return known ? `${known.label} (${tz})` : tz
+  return known ? `${known.label} (${displayTimeZone(tz)})` : displayTimeZone(tz)
 }
 
 export const OUTAGE_REASONS = ["Maintenance", "Equipment malfunction", "Labor shortage"];
