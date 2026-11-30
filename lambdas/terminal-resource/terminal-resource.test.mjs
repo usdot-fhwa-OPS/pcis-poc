@@ -36,7 +36,8 @@ class FakeDb {
         const v = input.ExpressionAttributeValues;
         Object.assign(existing, { weeklyHours: v[":w"], updatedAt: v[":now"], updatedBy: v[":by"] });
         if (v[":tz"]) {
-          assert.match(input.UpdateExpression, /timezone = :tz/);
+          assert.match(input.UpdateExpression, /#tz = :tz/);
+          assert.equal(input.ExpressionAttributeNames["#tz"], "timezone");
           existing.timezone = v[":tz"];
         }
         return {};

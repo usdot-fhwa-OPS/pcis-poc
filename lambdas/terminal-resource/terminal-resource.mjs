@@ -601,8 +601,10 @@ export function createTerminalResourceHandler({ db, verify, getUser, now = () =>
         new UpdateCommand({
           TableName: BERTH_CONFIG_TABLE,
           Key: { terminalId },
-          UpdateExpression: `SET weeklyHours = :w, ${timezone ? "timezone = :tz, " : ""}updatedAt = :now, updatedBy = :by`,
+          // "timezone" is a DynamoDB reserved word, so it goes through a name placeholder.
+          UpdateExpression: `SET weeklyHours = :w, ${timezone ? "#tz = :tz, " : ""}updatedAt = :now, updatedBy = :by`,
           ConditionExpression: "attribute_exists(terminalId)",
+          ExpressionAttributeNames: timezone ? { "#tz": "timezone" } : undefined,
           ExpressionAttributeValues: values,
         })
       );
