@@ -13,6 +13,10 @@ export const Route = createFileRoute('/capacity')({
   component: CapacityPlanningPage,
 })
 
+// Underlined tabs, the same classes the berth requests and reservations pages use.
+const TAB_LIST = "flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200"
+const TAB_TRIGGER = "data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none"
+
 // C-8: one page for a Terminal Operator to manage hours and closures (C-1), equipment (C-2),
 // gangs (C-3) and outages (C-4). Everything is scoped to the selected terminal.
 export default function CapacityPlanningPage() {
@@ -69,11 +73,11 @@ export default function CapacityPlanningPage() {
         <p className="text-gray-600">Your account isn't linked to a terminal yet.</p>
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="mb-4">
-            <TabsTrigger value="hours">Hours &amp; Closures</TabsTrigger>
-            <TabsTrigger value="equipment">Equipment</TabsTrigger>
-            <TabsTrigger value="gangs">Gangs</TabsTrigger>
-            <TabsTrigger value="outages">Outages</TabsTrigger>
+          <TabsList className={TAB_LIST}>
+            <TabsTrigger value="hours" className={TAB_TRIGGER}>Hours &amp; Closures</TabsTrigger>
+            <TabsTrigger value="equipment" className={TAB_TRIGGER}>Equipment</TabsTrigger>
+            <TabsTrigger value="gangs" className={TAB_TRIGGER}>Gangs</TabsTrigger>
+            <TabsTrigger value="outages" className={TAB_TRIGGER}>Outages</TabsTrigger>
           </TabsList>
           <TabsContent value="hours">
             <HoursTab terminal={terminal} closures={resources.closures} reload={reload} />
