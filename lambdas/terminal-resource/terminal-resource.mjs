@@ -7,7 +7,8 @@
 //   EQTYPE#<equipmentType>   UNIT#<unitId>   GANG#<gangId>   CLOSURE#<YYYY-MM-DD>   OUTAGE#<outageId>
 //
 // Weekly hours live in BerthConfig.weeklyHours (F-5); GET /listTerminalHours and PUT /saveTerminalHours
-// read and update only that field (plus updatedAt/updatedBy), never the rest of the record.
+// read and update only that field and the terminal's timezone (plus updatedAt/updatedBy), never the
+// rest of the record.
 //
 // Deletes are soft (record.active = false plus deletedAt), except closures, which nothing references.
 // Lists and gets hide deleted items unless ?includeDeleted=true.
@@ -201,6 +202,20 @@ export function cleanWeeklyHours(value) {
     if (!DAYS.includes(key)) throw new HttpError(400, `weeklyHours has an unknown day "${key}". Use ${DAYS.join(", ")}.`);
   }
   return Object.fromEntries(DAYS.map((day) => [day, cleanIntervals(value[day], `weeklyHours.${day}`)]));
+}
+
+// An IANA zone name such as "America/New_York".
+export function cleanTimeZone(value) {
+  const tz = String(value ?? "").trim();
+  if (!/^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+)+$/.test(tz)) {
+    throw new HttpError(400, "timezone must be an IANA time zone name, like America/New_York.");
+  }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+  } catch {
+    throw new HttpError(400, `${tz} isn't a known time zone.`);
+  }
+  return tz;
 }
 
 // ---------- Record cleaners: each returns the stored `record` for its type ----------
@@ -577,15 +592,19 @@ export function createTerminalResourceHandler({ db, verify, getUser, now = () =>
     const body = parseBody(event);
     const terminalId = requireTerminal(user, body.terminalId);
     const weeklyHours = cleanWeeklyHours(body.weeklyHours);
+    // Optional: omit timezone to leave the stored one unchanged.
+    const timezone = body.timezone === undefined || body.timezone === null ? undefined : cleanTimeZone(body.timezone);
     const nowIso = now().toISOString();
+    const values = { ":w": weeklyHours, ":now": nowIso, ":by": user.email };
+    if (timezone) values[":tz"] = timezone;
     try {
       await db.send(
         new UpdateCommand({
           TableName: BERTH_CONFIG_TABLE,
           Key: { terminalId },
-          UpdateExpression: "SET weeklyHours = :w, updatedAt = :now, updatedBy = :by",
+          UpdateExpression: `SET weeklyHours = :w, ${timezone ? "timezone = :tz, " : ""}updatedAt = :now, updatedBy = :by`,
           ConditionExpression: "attribute_exists(terminalId)",
-          ExpressionAttributeValues: { ":w": weeklyHours, ":now": nowIso, ":by": user.email },
+          ExpressionAttributeValues: values,
         })
       );
     } catch (err) {
@@ -594,7 +613,7 @@ export function createTerminalResourceHandler({ db, verify, getUser, now = () =>
       }
       throw err;
     }
-    return response(200, { terminalId, weeklyHours, updatedAt: nowIso, updatedBy: user.email });
+    return response(200, { terminalId, weeklyHours, timezone: timezone ?? null, updatedAt: nowIso, updatedBy: user.email });
   }
 
   const routes = {

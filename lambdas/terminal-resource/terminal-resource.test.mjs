@@ -35,6 +35,10 @@ class FakeDb {
         }
         const v = input.ExpressionAttributeValues;
         Object.assign(existing, { weeklyHours: v[":w"], updatedAt: v[":now"], updatedBy: v[":by"] });
+        if (v[":tz"]) {
+          assert.match(input.UpdateExpression, /timezone = :tz/);
+          existing.timezone = v[":tz"];
+        }
         return {};
       }
       throw new Error(`Unexpected BerthConfig command ${name}`);
@@ -434,6 +438,20 @@ describe("weekly hours (BerthConfig)", () => {
     assert.equal(cfg.overtimeRatePerHour, "250");
     assert.deepEqual(cfg.berthDesignations, ["16A"]);
     assert.equal(cfg.updatedBy, "to@nnmt.test");
+  });
+
+  test("timezone is optional, saved when given, and must be a real IANA zone", async () => {
+    let r = await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: {} } });
+    assert.equal(r.status, 200);
+    assert.equal(db.berthConfig.get("NNMT").timezone, "America/New_York");
+    r = await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: {}, timezone: "America/Chicago" } });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.timezone, "America/Chicago");
+    assert.equal(db.berthConfig.get("NNMT").timezone, "America/Chicago");
+    for (const timezone of ["Eastern", "America/Nowhere_City", "", 5]) {
+      assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: {}, timezone } })).status, 400, String(timezone));
+    }
+    assert.equal(db.berthConfig.get("NNMT").timezone, "America/Chicago");
   });
 
   test("bad days, bad times and overlaps are 400; no BerthConfig is 404; other terminals are 403", async () => {
