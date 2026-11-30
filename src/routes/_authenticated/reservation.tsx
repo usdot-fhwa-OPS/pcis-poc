@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import {TerminalBookingsTable,TerminalBookingsCompleted} from "../components/terminal-bookings/terminal-bookings-table.tsx"
-import {TransportationBookingsTableUpcoming,  TransportationBookingsTableCompleted,TransportationBookingsTableOngoing} from "../components/transportation_bookings/transportation-bookings-table.tsx"
-import {BcoBookingsTableUpcoming,  BcoBookingsTableCompleted,BcoBookingsTableOngoing} from "../components/bco_bookings/bco-bookings-table.tsx"
+import {TerminalBookingsTable,TerminalBookingsCompleted} from "../../components/terminal-bookings/terminal-bookings-table.tsx"
+import {TransportationBookingsTableUpcoming,  TransportationBookingsTableCompleted,TransportationBookingsTableOngoing} from "../../components/transportation_bookings/transportation-bookings-table.tsx"
+import {BcoBookingsTableUpcoming,  BcoBookingsTableCompleted,BcoBookingsTableOngoing} from "../../components/bco_bookings/bco-bookings-table.tsx"
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.tsx"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs.tsx"
 import { toast } from "sonner"
 import { fetchAuthSession, fetchUserAttributes } from 'aws-amplify/auth';
 import { useEffect, useState } from "react";
@@ -11,10 +11,10 @@ import { useAuthenticator } from "@aws-amplify/ui-react";
 
 //Three Imports needed for Amplify Data Queries and CRUD methods
 import { SelectionSet } from 'aws-amplify/data';
-import type { Schema } from '../../amplify/data/resource';
-import { getCargoBookingsAmount, listBcoCompleted, listBcoOngoing, listBcoUpcoming, listTermOpCompleted, listTermOpModifiedRequestedCargoUnits, listTermOpOngoing, listTermOpOnGoingCargoUnits, listTermOpRequestedCargoUnits, listTransOpCompleted, listTransOpUpcoming, saveCargoUnit } from '../components/cargo/cargo-units-client.tsx'
-import { getTerrminalCapacity } from '../components/terminal-capacity/terminal-capacity-client.tsx'
-import { onCargoCreate, onCargoUpdate } from '../components/real-time-call.tsx'
+import type { Schema } from '../../../amplify/data/resource.ts';
+import { getCargoBookingsAmount, listBcoCompleted, listBcoOngoing, listBcoUpcoming, listTermOpCompleted, listTermOpModifiedRequestedCargoUnits, listTermOpOngoing, listTermOpOnGoingCargoUnits, listTermOpRequestedCargoUnits, listTransOpCompleted, listTransOpUpcoming, saveCargoUnit } from '../../components/cargo/cargo-units-client.tsx'
+import { getTerrminalCapacity } from '../../components/terminal-capacity/terminal-capacity-client.tsx'
+import { onCargoCreate, onCargoUpdate } from '../../components/real-time-call.tsx'
 
 
 export const Route = createFileRoute('/reservation')({

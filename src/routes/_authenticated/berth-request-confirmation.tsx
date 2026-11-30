@@ -3,7 +3,7 @@ import { useContext, useState } from 'react';
 import { format } from 'date-fns';
 import { FileIcon, CheckCircle2Icon } from 'lucide-react';
 
-import { Button } from "../components/ui/button";
+import { Button } from "../../components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -11,38 +11,39 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from "../components/ui/dialog";
-import { BerthRequestFormData } from '../components/berth-requests/modify-berth-request';
-import { BerthRequestDomain } from '../components/berth-requests/berth-request-domain';
-import { UserContext } from '../AppContext';
-import { updateBerthRequest } from '../components/berth-requests/berth-request-client';
+} from "../../components/ui/dialog";
+import { BerthRequestFormData } from '../../components/berth-requests/add-berth-request';
+import { BerthRequestDomain } from '../../components/berth-requests/berth-request-domain';
+import { UserContext } from '../../AppContext';
+import { saveBerthRequest } from '../../components/berth-requests/berth-request-client';
 
-export const Route = createFileRoute('/berth-request-modify-confirmation')({
+export const Route = createFileRoute('/berth-request-confirmation')({
   component: BerthRequestConfirmationComponent,
 })
 
 function BerthRequestConfirmationComponent() {
-  const userContext = useContext(UserContext);
   const navigate = useNavigate();
-  const raw = sessionStorage.getItem('berthRequestConfirmed');
+  const raw = sessionStorage.getItem('berthRequestDraft');
   const formData: BerthRequestFormData | null = raw ? JSON.parse(raw) : null;
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
-
-  const requestListPage = (userContext['custom:role']==='Terminal Operator')?'/berth-manager':'/berth-vessel';
+  const [error, setError] = useState('');
 
   const handleConfirmCancel = () => {
     setCancelOpen(false);
-    navigate({ to: requestListPage });
+    navigate({ to: '/berth-vessel' });
   };
 
-  
-
   const handleConfirmSubmit = async () => {
-    await save();
     setSuccessOpen(false);
-    navigate({ to:  requestListPage});
+    const resp = JSON.parse(await save());
+    if (resp.error) {
+      setError(resp.error.message);
+    } else {
+
+      navigate({ to: '/berth-vessel' });
+    }
   };
 
   const formatDate = (date: Date | string | undefined) => {
@@ -66,14 +67,13 @@ function BerthRequestConfirmationComponent() {
           manifestFileName: "",
           manifestPath: "",
           manifestCsvContent: "",
-          hazmatCount:"",
+          hazmatCount: "",
           status:"",
       };
   
-    
-    const save = async () => {
+    const userContext = useContext(UserContext);
+    const save = async ():Promise<string>  => {
       if (formData) {
-        berthRequest.requestId = formData.requestId
         berthRequest.vesselAgentEmail = userContext.email ? userContext.email : "";
         berthRequest.terminalId = formData.terminalId;
         berthRequest.etaAt = format(formData.startDate, "MM/dd/yyyy")+' '+formData.startTime;
@@ -81,15 +81,31 @@ function BerthRequestConfirmationComponent() {
         berthRequest.manifestPath = formData.cargoManifestPath;
         berthRequest.services = formData.services;
         berthRequest.vesselID = formData.vesselId;
-        
       }
 
-      await updateBerthRequest(berthRequest)
+      return await saveBerthRequest(berthRequest)
+    }
+  const printDError = () => {
+
+    if (error.length > 0) {
+      const content = error.split(',');
+      
+
+      return (
+        <>
+          <b>{content[0]}</b>
+          <ul>{content.map((item, i) => ((i > 0) && <li>-{item}</li>))}  </ul>
+        </>
+
+      )
+
+    }
+
     }
  
   return (
     <div className="flex flex-col w-full p-10">
-      <h1 className="text-2xl font-semibold mb-2">Berth Request Modify</h1>
+      <h1 className="text-2xl font-semibold mb-2">Berth Request</h1>
       <p className="text-sm text-muted-foreground mb-8">
         Review the information below. Select <em>Confirm and Submit</em> to complete your request.
       </p>
@@ -139,9 +155,7 @@ function BerthRequestConfirmationComponent() {
         <Button variant="outline" onClick={() => setCancelOpen(true)}>
           Cancel
         </Button>
-        <Button variant="outline" onClick={() => {
-              sessionStorage.setItem('berthRequestConfirmed', JSON.stringify(formData));
-                navigate({ to: '/berth-request-modify' })}}>
+        <Button variant="outline" onClick={() => navigate({ to: '/berth-request-add' })}>
           Modify Request
         </Button>
         <Button onClick={() => setSuccessOpen(true)}>
@@ -176,6 +190,20 @@ function BerthRequestConfirmationComponent() {
           </DialogDescription>
           <DialogFooter className="bg-transparent border-0 -mx-0 -mb-0 rounded-none flex-row justify-center">
             <Button onClick={handleConfirmSubmit}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Error Dialog when Berth registration submission fails*/}
+      <Dialog open={error?.length > 0} onOpenChange={()=>setError('')}>
+        <DialogContent showCloseButton>
+          <DialogHeader>
+            <DialogTitle className="uppercase tracking-wide">Error</DialogTitle>
+          </DialogHeader>
+          <DialogDescription className="w-full max-w-md text-left py-2">
+            {printDError()}
+          </DialogDescription>
+          <DialogFooter className="bg-transparent border-0 -mx-0 -mb-0 rounded-none flex-row justify-center">
+            <Button onClick={()=>setError('')}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

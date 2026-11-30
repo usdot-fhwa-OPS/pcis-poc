@@ -2,15 +2,15 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useContext, useEffect, useState } from 'react'
 
 
-import { useAppDispatch, useAppSelector } from '../hooks';
-import { populate } from '../components/berth-requests/berth-request-state';
-import { berthConfigList, berthRequestListForVesselAgent, deleteBerthRequest } from '../components/berth-requests/berth-request-client';
-import { getBerthConfigList, populate as populateBerthConfig } from '../components/berth-requests/berth-config-state';
+import { useAppDispatch, useAppSelector } from '../../hooks';
+import { populate } from '../../components/berth-requests/berth-request-state';
+import { berthConfigList, berthRequestListForVesselAgent, deleteBerthRequest } from '../../components/berth-requests/berth-request-client';
+import { getBerthConfigList, populate as populateBerthConfig } from '../../components/berth-requests/berth-config-state';
 import { BerthRequestComponent } from './berth-requests';
-import { BerthRequestDomain } from '../components/berth-requests/berth-request-domain';
-import { VesselAgentBerthRequestsTable } from '../components/berth-requests/vessel-agent-table/berth-request-vessel-agent-table';
-import { BerthConfigDomain } from '../components/berth-requests/berth-config-domain';
-import { UserContext } from '../AppContext';
+import { BerthRequestDomain } from '../../components/berth-requests/berth-request-domain';
+import { VesselAgentBerthRequestsTable } from '../../components/berth-requests/vessel-agent-table/berth-request-vessel-agent-table';
+import { BerthConfigDomain } from '../../components/berth-requests/berth-config-domain';
+import { UserContext } from '../../AppContext';
 
 export const Route = createFileRoute('/berth-vessel')({
   component: RouteComponent,

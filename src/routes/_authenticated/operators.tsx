@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { User, columns } from "../components/users/columns"
-import { DataTable } from "../components/users/users-table"
+import { User, columns } from "../../components/users/columns"
+import { DataTable } from "../../components/users/users-table"
 import { useEffect, useState } from "react"
 import { fetchAuthSession } from 'aws-amplify/auth';
 
