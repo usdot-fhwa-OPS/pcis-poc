@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select"
+import { Button } from "../components/ui/button"
 import { useCapacityData } from "../components/capacity/use-capacity-data"
 import { HoursTab } from "../components/capacity/hours-tab"
 import { EquipmentTab } from "../components/capacity/equipment-tab"
@@ -16,11 +17,15 @@ export const Route = createFileRoute('/capacity')({
 // gangs (C-3) and outages (C-4). Everything is scoped to the selected terminal.
 export default function CapacityPlanningPage() {
   const { hours, loading, error, reload, resourcesFor } = useCapacityData()
-  const [terminalId, setTerminalId] = useState("")
+  const [terminalId, setTerminalId] = useState("")   // the terminal the page shows
+  const [pendingId, setPendingId] = useState("")     // chosen in Location, applied by Go
   const [tab, setTab] = useState("hours")
 
   useEffect(() => {
-    if (!terminalId && hours.length) setTerminalId(hours[0].terminalId)
+    if (!terminalId && hours.length) {
+      setTerminalId(hours[0].terminalId)
+      setPendingId(hours[0].terminalId)
+    }
   }, [hours, terminalId])
 
   const terminal = hours.find((t) => t.terminalId === terminalId)
@@ -28,24 +33,31 @@ export default function CapacityPlanningPage() {
 
   return (
     <div className="w-full px-6 py-6 md:px-10 md:py-8">
-      <div className="mb-6 flex max-sm:flex-col items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl leading-none font-semibold text-gray-900">Capacity Planning</h1>
-          {terminal && (
-            <p className="mt-2 text-sm text-gray-600">{terminal.terminalName ?? terminal.terminalId}</p>
-          )}
-        </div>
-        {hours.length > 1 && (
-          <Select value={terminalId} onValueChange={setTerminalId}>
-            <SelectTrigger className="w-72" aria-label="Terminal"><SelectValue placeholder="Choose a terminal" /></SelectTrigger>
+      {hours.length > 1 && (
+        <form
+          className="mb-6 flex flex-wrap items-center gap-3"
+          onSubmit={(e) => { e.preventDefault(); if (pendingId) setTerminalId(pendingId) }}
+        >
+          <label htmlFor="capacity-location" className="text-sm text-gray-700">Location:</label>
+          <Select value={pendingId} onValueChange={setPendingId}>
+            <SelectTrigger id="capacity-location" className="w-64 bg-white">
+              <SelectValue placeholder="Choose a terminal" />
+            </SelectTrigger>
             <SelectContent>
               {hours.map((t) => (
                 <SelectItem key={t.terminalId} value={t.terminalId}>{t.terminalName ?? t.terminalId}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-        )}
-      </div>
+          <Button type="submit" variant="outline" className="bg-white" disabled={!pendingId}>
+            Go
+          </Button>
+        </form>
+      )}
+
+      <h1 className="mb-6 text-2xl font-semibold text-gray-900">
+        Capacity Planning{terminal ? `: ${terminal.terminalName ?? terminal.terminalId}` : ""}
+      </h1>
 
       {loading ? (
         <div className="flex items-center justify-center h-64 text-gray-500">Loading capacity settings…</div>
