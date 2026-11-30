@@ -16,9 +16,16 @@ export function SectionHeader({ title, description, action }: { title: string, d
 
 export function RowActions({ name, onEdit, onDelete }: { name: string, onEdit: () => void, onDelete: () => void }) {
   return (
-    <div className="flex justify-end gap-1">
-      <Button variant="ghost" size="icon" onClick={onEdit} aria-label={`Edit ${name}`} title="Edit"><Pencil /></Button>
-      <Button variant="ghost" size="icon" onClick={onDelete} aria-label={`Delete ${name}`} title="Delete"><Trash2 /></Button>
+    // Same look as the berth requests table's Edit / Delete links.
+    <div className="flex justify-end space-x-4">
+      <Button variant="link" className="gap-1 h-auto p-0 text-blue-600" onClick={onEdit} aria-label={`Edit ${name}`}>
+        <Pencil className="h-[0.875rem] w-[0.875rem]" />
+        Edit
+      </Button>
+      <Button variant="link" className="gap-1 h-auto p-0 text-red-600" onClick={onDelete} aria-label={`Delete ${name}`}>
+        <Trash2 className="h-[0.875rem] w-[0.875rem]" />
+        Delete
+      </Button>
     </div>
   )
 }
