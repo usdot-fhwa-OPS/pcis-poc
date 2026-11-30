@@ -81,10 +81,6 @@ function Organization() {
   );
 }
 
-// Amplify's Sign In / Create Account tab list can't be extended, so this renders a third tab
-// into it through a portal. It is mounted from the SignIn and SignUp headers, which sit inside the
-// active tab panel, so the tab list already exists when it looks for it. It reuses Amplify's tab
-// classes to look identical, and navigates to the public /track page instead of switching panels.
 function TrackReservationTab() {
   const navigate = useNavigate();
   const anchor = useRef<HTMLSpanElement>(null);
@@ -107,7 +103,6 @@ function TrackReservationTab() {
             tabList
           )
         : (
-          // Fallback if Amplify's markup ever changes: a plain link above the form.
           <Button variation="link" size="small" onClick={goToTracking}>Track a reservation without signing in</Button>
         )}
     </>
@@ -130,14 +125,11 @@ const Auth = ({ children }: { children: React.ReactNode }) => {
           FormFields() {
             return (
               <>
-                {/* Re-use default `Authenticator.SignUp.FormFields` */}
                 <Authenticator.SignUp.FormFields />
 
-                {/* Append custom fields */}
                 <SelectField className="amplify-field" label="Role" name="custom:role" required>
                   {roleOptions}
                 </SelectField>
-
                 
                 <Organization />
                 

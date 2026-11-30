@@ -406,8 +406,6 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
             <Row label="Pickup Window">
               {pickupWindow ?? <span className="text-gray-500">{status === 'CANCELLED' ? 'Cancelled' : 'Awaiting terminal confirmation'}</span>}
             </Row>
-            {requestedAt && (data.modifiedByTerminal || !pickupWindow) && <Row label="You Requested">{requestedAt}</Row>}
-            {data.equipment.length > 0 && <Row label="Equipment">{data.equipment.map(titleCase).join(', ')}</Row>}
             <Row label="TWIC Escort">
               {data.twicEscortRequired === true ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
