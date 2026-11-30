@@ -1,6 +1,3 @@
-// Public (no sign-in) reservation lookup. Backed by POST /public/track in lambdas/reservations-manager.
-// The API takes the confirmation code plus a second factor; the guest page always sends the cargo unit ID.
-
 const TRACK_URL = 'https://ubw4jy0m7j.execute-api.us-east-1.amazonaws.com/dev/public/track'
 
 export type TrackingCargoUnit = {

@@ -3,11 +3,7 @@ import { AlertTriangle, Check, LogOut, MapPin, ShieldAlert, X } from 'lucide-rea
 import { cn } from '../../lib/utils'
 import type { TrackingCargoUnit, TrackingHistoryEntry, TrackingResult } from './tracking-client'
 
-// All PCIS terminals are on the US East Coast; times are shown in terminal-local time so a driver
-// checking from anywhere sees the window they must arrive in.
 const TERMINAL_TIME_ZONE = 'America/New_York'
-
-// ---------- status vocabulary ----------
 
 type Status = 'REQUESTED' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'LATE' | 'CANCELLED'
 
@@ -60,8 +56,6 @@ const statusLabel = (raw: string) => {
   return s ? STATUS_LABEL[s] : raw
 }
 
-// ---------- date helpers ----------
-
 function parse(iso: string | null | undefined): Date | null {
   if (!iso) return null
   const d = new Date(iso)
@@ -87,17 +81,14 @@ const tzAbbrev = (d: Date) =>
     .formatToParts(d)
     .find((p) => p.type === 'timeZoneName')?.value ?? ''
 
-/** "Nov 19 · 2:57 PM" or "Today · 10:00 AM" */
 function formatStamp(iso: string | null | undefined) {
   const d = parse(iso)
   return d ? `${dayLabel(d)} · ${time(d)}` : '—'
 }
 
-/** Always includes the weekday: "Tuesday, Nov 24" */
 const longDay = (d: Date) =>
   d.toLocaleDateString('en-US', { timeZone: TERMINAL_TIME_ZONE, weekday: 'long', month: 'short', day: 'numeric' })
 
-/** "Tuesday, Nov 24 · 10:00 AM – 12:30 PM EST" */
 function formatWindow(start: string | null | undefined, end?: string | null) {
   const s = parse(start)
   if (!s) return null
@@ -121,8 +112,6 @@ function relative(iso: string | null | undefined) {
   return `${days} day${days === 1 ? '' : 's'} ago`
 }
 
-// ---------- formatting helpers ----------
-
 function formatWeight(unit: TrackingCargoUnit) {
   if (!unit.weight) return null
   const n = Number(unit.weight)
@@ -137,8 +126,6 @@ const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s_-])\w/g, (m) =>
 const route = (u?: TrackingCargoUnit) => (u?.origin || u?.destination ? `${u.origin ?? '—'} → ${u.destination ?? '—'}` : null)
 
 const joinDot = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ')
-
-// ---------- layout primitives ----------
 
 function Card({ title, children, className }: { title?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -173,12 +160,11 @@ function StatusPill({ status }: { status: string }) {
   )
 }
 
-// ---------- timeline ----------
+// Timeline
 
 type StepState = 'done' | 'current' | 'upcoming' | 'late' | 'cancelled'
 type Step = { key: string; label: string; state: StepState; at?: string; note?: string }
 
-/** Latest history entry for a status (or earliest, for the initial request). */
 function historyAt(history: TrackingHistoryEntry[], status: Status, which: 'first' | 'last' = 'last') {
   const hits = history.filter((h) => normalizeStatus(h.status) === status)
   return (which === 'first' ? hits[0] : hits[hits.length - 1])?.at
@@ -207,7 +193,7 @@ function buildSteps(data: TrackingResult): Step[] {
     case 'COMPLETED':
       return [requested, confirmed('done'), inProgress('done'), completed('current')]
     case 'LATE':
-      // Late takes the "In progress" slot: the driver hasn't arrived inside the confirmed window.
+      // Late takes the "In progress" slot: the driver hasn't arrived inside the confirmed window
       return [
         requested,
         confirmed('done'),
@@ -215,7 +201,7 @@ function buildSteps(data: TrackingResult): Step[] {
         completed('upcoming'),
       ]
     case 'CANCELLED': {
-      // Show only the stages actually reached, then end the line at Cancelled.
+      // Show only the stages actually reached, then end the line at Cancelled
       const reached: Step[] = [requested]
       if (historyAt(history, 'CONFIRMED')) reached.push(confirmed('done'))
       if (historyAt(history, 'IN_PROGRESS')) reached.push(inProgress('done'))
@@ -262,7 +248,7 @@ function StepIcon({ state }: { state: StepState }) {
 const labelColor = (state: StepState) =>
   state === 'upcoming' ? 'text-gray-400' : state === 'late' ? 'text-amber-700' : state === 'cancelled' ? 'text-red-700' : 'text-gray-900'
 
-// A segment is green when the step after it has been reached.
+// A segment is green when the step after it has been reached
 const segmentColor = (next: Step) =>
   next.state === 'upcoming' ? 'bg-gray-200' : next.state === 'late' ? 'bg-amber-400' : next.state === 'cancelled' ? 'bg-red-400' : 'bg-green-600'
 
@@ -304,7 +290,7 @@ function Timeline({ steps }: { steps: Step[] }) {
   )
 }
 
-// ---------- full result ----------
+// Search results
 
 const HISTORY_LABEL: Record<Status, string> = {
   REQUESTED: 'Reservation requested',
@@ -405,6 +391,7 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
                 <span className="mt-0.5 block text-xs font-medium text-amber-700">Terminal changed the requested time</span>
               )}
             </Row>
+            <Row label="Driver">{data.driver.name ?? '—'}</Row>
             <Row label="Terminal">{terminalName ?? '—'}</Row>
             <Row label="Address">
               {data.terminal.address ? (
@@ -420,7 +407,6 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
               {pickupWindow ?? <span className="text-gray-500">{status === 'CANCELLED' ? 'Cancelled' : 'Awaiting terminal confirmation'}</span>}
             </Row>
             {requestedAt && (data.modifiedByTerminal || !pickupWindow) && <Row label="You Requested">{requestedAt}</Row>}
-            <Row label="Driver">{data.driver.name ?? '—'}</Row>
             {data.equipment.length > 0 && <Row label="Equipment">{data.equipment.map(titleCase).join(', ')}</Row>}
             <Row label="TWIC Escort">
               {data.twicEscortRequired === true ? (
