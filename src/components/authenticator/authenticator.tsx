@@ -5,7 +5,9 @@ import outputs from '../../../amplify_outputs.json';
 
 import '@aws-amplify/ui-react/styles.css';
 import './authStyles.css';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate } from '@tanstack/react-router';
 
 Amplify.configure(outputs);
 I18n.putVocabularies(translations);
@@ -79,6 +81,39 @@ function Organization() {
   );
 }
 
+// Amplify's Sign In / Create Account tab list can't be extended, so this renders a third tab
+// into it through a portal. It is mounted from the SignIn and SignUp headers, which sit inside the
+// active tab panel, so the tab list already exists when it looks for it. It reuses Amplify's tab
+// classes to look identical, and navigates to the public /track page instead of switching panels.
+function TrackReservationTab() {
+  const navigate = useNavigate();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [tabList, setTabList] = useState<Element | null>(null);
+
+  useLayoutEffect(() => {
+    setTabList(anchor.current?.closest('[data-amplify-router]')?.querySelector('.amplify-tabs__list') ?? null);
+  }, []);
+
+  const goToTracking = () => navigate({ to: '/track' });
+
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {tabList
+        ? createPortal(
+            <button type="button" role="tab" aria-selected={false} className="amplify-tabs__item" onClick={goToTracking}>
+              Track Reservation
+            </button>,
+            tabList
+          )
+        : (
+          // Fallback if Amplify's markup ever changes: a plain link above the form.
+          <Button variation="link" size="small" onClick={goToTracking}>Track a reservation without signing in</Button>
+        )}
+    </>
+  );
+}
+
 const Auth = ({ children }: { children: React.ReactNode }) => {
   
   return (
@@ -87,7 +122,11 @@ const Auth = ({ children }: { children: React.ReactNode }) => {
       loginMechanisms={['email']}
       formFields={formFields}
       components={{
+        SignIn: {
+          Header: TrackReservationTab,
+        },
         SignUp: {
+          Header: TrackReservationTab,
           FormFields() {
             return (
               <>
