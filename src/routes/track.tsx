@@ -1,6 +1,6 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { Loader2, PackageSearch, Search } from 'lucide-react'
+import { Loader2, Search } from 'lucide-react'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { trackReservation, TrackingNotFoundError, type TrackingResult } from '../components/public-tracking/tracking-client'
@@ -51,18 +51,6 @@ function TrackPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2 text-gray-900">
-            <PackageSearch className="h-5 w-5 text-blue-600" />
-            <span className="text-sm font-semibold sm:text-base">PCIS Reservation Tracking</span>
-          </div>
-          <Link to="/" className="text-sm font-medium text-blue-600 hover:underline">
-            Sign in
-          </Link>
-        </div>
-      </header>
-
       <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 sm:gap-5 sm:px-6 sm:py-8">
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
           <h1 className="text-lg font-semibold text-gray-900">Track a reservation</h1>

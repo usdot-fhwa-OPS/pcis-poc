@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { AlertTriangle, Check, MapPin, ShieldAlert, X } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { AlertTriangle, Check, LogOut, MapPin, ShieldAlert, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { TrackingCargoUnit, TrackingHistoryEntry, TrackingResult } from './tracking-client'
 
@@ -325,9 +325,8 @@ function historyLabel(h: TrackingHistoryEntry, data: TrackingResult) {
 export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult; cargoUnitID: string }) {
   const status = normalizeStatus(data.status)
   const units = data.cargoUnits
-  const initial = Math.max(0, units.findIndex((u) => u.cargoUnitID.toUpperCase() === cargoUnitID.trim().toUpperCase()))
-  const [selected, setSelected] = useState(initial)
-  const unit = units[selected] as TrackingCargoUnit | undefined
+  // Only the cargo unit the guest entered is shown; the header still counts every unit on the reservation.
+  const unit = units.find((u) => u.cargoUnitID.toUpperCase() === cargoUnitID.trim().toUpperCase()) as TrackingCargoUnit | undefined
 
   const terminalName = data.terminal.name ?? data.terminal.id
   const pickupWindow = data.window ? formatWindow(data.window.start, data.window.end) : null
@@ -342,23 +341,35 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
     <div className="flex flex-col gap-4 sm:gap-5">
       {/* Header */}
       <Card>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="break-all text-2xl font-bold text-blue-600 sm:text-3xl">{data.confirmationCode}</h1>
-          <StatusPill status={data.status} />
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="break-all text-2xl font-bold text-blue-600 sm:text-3xl">{data.confirmationCode}</h1>
+              <StatusPill status={data.status} />
+            </div>
+            <p className="mt-2 text-sm text-gray-500">{joinDot([unit?.vessel, terminalName, unit?.location && `Block ${unit.location}`, route(unit)])}</p>
+            <p className="mt-0.5 text-sm text-gray-500">
+              {joinDot([
+                unit?.bcoName && `BCO: ${unit.bcoName}`,
+                unit?.transportationCoordinatorName && `TC: ${unit.transportationCoordinatorName}`,
+                `${units.length} cargo unit${units.length === 1 ? '' : 's'}`,
+              ])}
+            </p>
+          </div>
+          {/* Leaves the public page for the sign-in screen. */}
+          <Link
+            to="/"
+            className="inline-flex shrink-0 items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 shadow-sm transition-colors hover:bg-gray-50"
+          >
+            <LogOut className="h-4 w-4" />
+            Exit
+          </Link>
         </div>
-        <p className="mt-2 text-sm text-gray-500">{joinDot([unit?.vessel, terminalName, unit?.location && `Block ${unit.location}`, route(unit)])}</p>
-        <p className="mt-0.5 text-sm text-gray-500">
-          {joinDot([
-            unit?.bcoName && `BCO: ${unit.bcoName}`,
-            unit?.transportationCoordinatorName && `TC: ${unit.transportationCoordinatorName}`,
-            `${units.length} cargo unit${units.length === 1 ? '' : 's'}`,
-          ])}
-        </p>
       </Card>
 
       {/* Timeline */}
       <Card>
-        <h2 className="mb-5 text-base font-semibold text-gray-900">Reservation Timeline</h2>
+        <h2 className="mb-5 text-base font-semibold text-gray-900">Movement Timeline</h2>
         <Timeline steps={buildSteps(data)} />
       </Card>
 
@@ -426,25 +437,6 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
         </Card>
 
         <Card title="Cargo Details">
-          {units.length > 1 && (
-            <div className="-mt-1 mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Cargo units">
-              {units.map((u, i) => (
-                <button
-                  key={u.cargoUnitID}
-                  type="button"
-                  role="tab"
-                  aria-selected={i === selected}
-                  onClick={() => setSelected(i)}
-                  className={cn(
-                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                    i === selected ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                  )}
-                >
-                  {u.cargoUnitID}
-                </button>
-              ))}
-            </div>
-          )}
           {unit ? (
             <dl>
               <Row label="Cargo Unit ID">{unit.cargoUnitID}</Row>
@@ -456,11 +448,11 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
               <Row label="Origin → Destination">{route(unit) ?? '—'}</Row>
             </dl>
           ) : (
-            <p className="text-sm text-gray-500">No cargo units on this reservation.</p>
+            <p className="text-sm text-gray-500">Cargo unit details aren't available for this lookup.</p>
           )}
         </Card>
 
-        <Card title="Recent Updates">
+        <Card title="Recent Movement Updates">
           {updates.length === 0 ? (
             <p className="text-sm text-gray-500">No updates yet.</p>
           ) : (
