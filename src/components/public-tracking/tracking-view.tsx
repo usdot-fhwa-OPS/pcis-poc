@@ -316,7 +316,6 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
 
   const terminalName = data.terminal.name ?? data.terminal.id
   const pickupWindow = data.window ? formatWindow(data.window.start, data.window.end) : null
-  const requestedAt = formatWindow(data.requestedStartAt)
   const windowStart = parse(data.window?.start)
   const updates = [...data.history].reverse()
   const mapsHref = data.terminal.address
