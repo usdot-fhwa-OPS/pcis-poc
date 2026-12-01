@@ -11,7 +11,7 @@ import { TransOpAnalyticsDashboard } from '../../components/analytics/transop-an
 import type { BCOAnalyticsData, TerminalAnalyticsData, TransOpAnalyticsData } from '../../components/analytics/analytics-types';
 import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/analytics')({
+export const Route = createFileRoute('/_authenticated/analytics')({
   beforeLoad: requireRouteAccess('/analytics'),
   component: Analytics,
 })

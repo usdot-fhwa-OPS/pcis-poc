@@ -11,8 +11,10 @@ import { BerthRequestDomain } from '../../components/berth-requests/berth-reques
 import { VesselAgentBerthRequestsTable } from '../../components/berth-requests/vessel-agent-table/berth-request-vessel-agent-table';
 import { BerthConfigDomain } from '../../components/berth-requests/berth-config-domain';
 import { UserContext } from '../../AppContext';
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/berth-vessel')({
+export const Route = createFileRoute('/_authenticated/berth-vessel')({
+  beforeLoad: requireRouteAccess('/berth-vessel'),
   component: RouteComponent,
 })
 

@@ -16,8 +16,10 @@ import { BerthRequestFormData } from '../../components/berth-requests/modify-ber
 import { BerthRequestDomain } from '../../components/berth-requests/berth-request-domain';
 import { UserContext } from '../../AppContext';
 import { updateBerthRequest } from '../../components/berth-requests/berth-request-client';
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/berth-request-modify-confirmation')({
+export const Route = createFileRoute('/_authenticated/berth-request-modify-confirmation')({
+  beforeLoad: requireRouteAccess('/berth-request-modify-confirmation'),
   component: BerthRequestConfirmationComponent,
 })
 

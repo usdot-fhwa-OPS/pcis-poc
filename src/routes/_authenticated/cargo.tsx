@@ -7,11 +7,13 @@ import { useEffect, useState } from "react"
 import { SelectionSet } from 'aws-amplify/data';
 import type { Schema } from '../../../amplify/data/resource';
 import { listCargoUnits } from '../../components/cargo/cargo-units-client';
+import { requireRouteAccess } from "../../lib/auth";
 
 //const client = generateClient<Schema>();
 
 
-export const Route = createFileRoute('/cargo')({
+export const Route = createFileRoute('/_authenticated/cargo')({
+  beforeLoad: requireRouteAccess('/cargo'),
   component: Cargo,
 })
 

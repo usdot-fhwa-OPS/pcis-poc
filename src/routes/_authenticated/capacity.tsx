@@ -10,7 +10,7 @@ import { getTerminalCapacityList, populate } from "../../components/terminal-cap
 import { TerminalCapacityTable } from "../../components/terminal_capacity_table/terminal-capacity-table";
 import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/capacity')({
+export const Route = createFileRoute('/_authenticated/capacity')({
   beforeLoad: requireRouteAccess('/capacity'),
   component: TerminalCapacityComponent,
 })

@@ -11,8 +11,10 @@ import { BerthRequestDomain } from '../../components/berth-requests/berth-reques
 import { BerthConfigDomain } from '../../components/berth-requests/berth-config-domain';
 import { Button } from "../../components/ui/button.tsx";
 import { BerthAvailability } from "../../components/berth/berth-availability.tsx";
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/berth-manager')({
+export const Route = createFileRoute('/_authenticated/berth-manager')({
+  beforeLoad: requireRouteAccess('/berth-manager'),
   component: RouteComponent,
 })
 

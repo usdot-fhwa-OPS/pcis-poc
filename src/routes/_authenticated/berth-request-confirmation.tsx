@@ -16,8 +16,10 @@ import { BerthRequestFormData } from '../../components/berth-requests/add-berth-
 import { BerthRequestDomain } from '../../components/berth-requests/berth-request-domain';
 import { UserContext } from '../../AppContext';
 import { saveBerthRequest } from '../../components/berth-requests/berth-request-client';
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/berth-request-confirmation')({
+export const Route = createFileRoute('/_authenticated/berth-request-confirmation')({
+  beforeLoad: requireRouteAccess('/berth-request-confirmation'),
   component: BerthRequestConfirmationComponent,
 })
 

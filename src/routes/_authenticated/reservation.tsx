@@ -15,9 +15,11 @@ import type { Schema } from '../../../amplify/data/resource.ts';
 import { getCargoBookingsAmount, listBcoCompleted, listBcoOngoing, listBcoUpcoming, listTermOpCompleted, listTermOpModifiedRequestedCargoUnits, listTermOpOngoing, listTermOpOnGoingCargoUnits, listTermOpRequestedCargoUnits, listTransOpCompleted, listTransOpUpcoming, saveCargoUnit } from '../../components/cargo/cargo-units-client.tsx'
 import { getTerrminalCapacity } from '../../components/terminal-capacity/terminal-capacity-client.tsx'
 import { onCargoCreate, onCargoUpdate } from '../../components/real-time-call.tsx'
+import { requireRouteAccess } from "../../lib/auth";
 
 
-export const Route = createFileRoute('/reservation')({
+export const Route = createFileRoute('/_authenticated/reservation')({
+  beforeLoad: requireRouteAccess('/reservation'),
   component: RouteComponent,
 })
 

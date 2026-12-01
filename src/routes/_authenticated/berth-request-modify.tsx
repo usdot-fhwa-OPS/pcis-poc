@@ -5,8 +5,10 @@ import { Button } from "../../components/ui/button";
 import { ModifyBerthRequest } from "../../components/berth-requests/modify-berth-request";
 import { BerthRequestFormData } from '../../components/berth-requests/add-berth-request';
 import { UserContext } from '../../AppContext';
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/berth-request-modify')({
+export const Route = createFileRoute('/_authenticated/berth-request-modify')({
+  beforeLoad: requireRouteAccess('/berth-request-modify'),
   component: ModifyBerthRequestComponent,
 })
 

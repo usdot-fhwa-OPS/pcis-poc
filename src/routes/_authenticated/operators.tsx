@@ -3,9 +3,11 @@ import { User, columns } from "../../components/users/columns"
 import { DataTable } from "../../components/users/users-table"
 import { useEffect, useState } from "react"
 import { fetchAuthSession } from 'aws-amplify/auth';
+import { requireRouteAccess } from "../../lib/auth";
 
 
-export const Route = createFileRoute('/operators')({
+export const Route = createFileRoute('/_authenticated/operators')({
+  beforeLoad: requireRouteAccess('/operators'),
   component: Operators,
 })
 

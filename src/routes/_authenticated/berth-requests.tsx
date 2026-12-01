@@ -6,8 +6,10 @@ import { useEffect, useState } from "react";
 
 import { Button } from "../../components/ui/button";
 import { Plus } from "lucide-react";
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/berth-requests')({
+export const Route = createFileRoute('/_authenticated/berth-requests')({
+  beforeLoad: requireRouteAccess('/berth-requests'),
   component: BerthRequestComponent,
 })
 

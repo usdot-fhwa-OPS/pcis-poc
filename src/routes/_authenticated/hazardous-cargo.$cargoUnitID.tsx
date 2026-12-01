@@ -8,8 +8,10 @@ import React, { useContext } from 'react'
 import { Checkbox } from '../../components/ui/checkbox'
 import { CheckedState } from '@radix-ui/react-checkbox'
 import { completeDocumentCheck } from '../../components/hazardous-cargo/hazardous-cargos-client'
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/hazardous-cargo/$cargoUnitID')({
+export const Route = createFileRoute('/_authenticated/hazardous-cargo/$cargoUnitID')({
+  beforeLoad: requireRouteAccess('/hazardous-cargo/$cargoUnitID'),
   component: HazardousCargoDetailPage,
 })
 

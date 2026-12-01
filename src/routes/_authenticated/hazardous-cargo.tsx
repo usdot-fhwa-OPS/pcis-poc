@@ -7,8 +7,10 @@ import { hazardousCargoList } from '../../components/hazardous-cargo/hazardous-c
 import { useAppDispatch } from '../../hooks'
 import { populate } from '../../components/hazardous-cargo/hazardous-cargo-state'
 import { UserContext } from '../../AppContext'
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/hazardous-cargo')({
+export const Route = createFileRoute('/_authenticated/hazardous-cargo')({
+  beforeLoad: requireRouteAccess('/hazardous-cargo'),
   component: HazardousCargoPage,
 })
 

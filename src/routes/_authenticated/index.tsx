@@ -15,7 +15,7 @@ import { TransOpAnalyticsDashboard } from '../../components/analytics/transop-an
 import type { BCOAnalyticsData, TerminalAnalyticsData, TransOpAnalyticsData } from '../../components/analytics/analytics-types.tsx';
 
 //Three Imports needed for Amplify Data Queries and CRUD methods 
-import { SelectionSet } from '../../../amplify/data';
+import { SelectionSet } from 'aws-amplify/data';
 import type { Schema } from '../../../amplify/data/resource.ts';
 import { useAppDispatch, useAppSelector } from '../../hooks.tsx';
 import { getTerminalCapacityList, populate } from '../../components/terminal-capacity/terminal-capacity-state.tsx';
@@ -29,7 +29,6 @@ import { BerthRequestDomain } from '../../components/berth-requests/berth-reques
 import { VesselAgentBerthRequestsTable } from '../../components/berth-requests/vessel-agent-table/berth-request-vessel-agent-table.tsx';
 import { BerthRequestComponent } from './berth-requests.tsx';
 import { deleteBerthRequest } from '../../components/berth-requests/berth-request-client.tsx';
-
 
 
 //Define the selection of data that will be used for the table
@@ -113,7 +112,7 @@ interface UserAttributes {
   'custom:role'?: string;
 }
 
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute('/_authenticated/')({
   component: Index,
 })
 
