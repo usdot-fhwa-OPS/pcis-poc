@@ -4,7 +4,7 @@ import { useAuthenticator } from "@aws-amplify/ui-react";
 import { fetchUserAttributes } from "aws-amplify/auth";
 import { useEffect, useState } from "react";
 
-import { Button } from "../components/ui/button";
+import { Button } from "../../components/ui/button";
 import { Plus } from "lucide-react";
 
 export const Route = createFileRoute('/berth-requests')({

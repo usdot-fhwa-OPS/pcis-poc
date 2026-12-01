@@ -1,15 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
-import { terminalCapacityList } from "../components/terminal-capacity/terminal-capacity-client";
-import { AddTerminalCapacity } from "../components/terminal-capacity/add-terminal-capacity";
-import { UpdateTerminalCapacityButton } from "../components/terminal-capacity/update-terminal-capacity-button";
+import { terminalCapacityList } from "../../components/terminal-capacity/terminal-capacity-client";
+import { AddTerminalCapacity } from "../../components/terminal-capacity/add-terminal-capacity";
+import { UpdateTerminalCapacityButton } from "../../components/terminal-capacity/update-terminal-capacity-button";
 
-import { useAppDispatch, useAppSelector } from '../hooks'
-import { getTerminalCapacityList, populate } from "../components/terminal-capacity/terminal-capacity-state";
-import { TerminalCapacityTable } from "../components/terminal_capacity_table/terminal-capacity-table";
+import { useAppDispatch, useAppSelector } from '../../hooks'
+import { getTerminalCapacityList, populate } from "../../components/terminal-capacity/terminal-capacity-state";
+import { TerminalCapacityTable } from "../../components/terminal_capacity_table/terminal-capacity-table";
+import { requireRouteAccess } from "../../lib/auth";
 
 export const Route = createFileRoute('/capacity')({
+  beforeLoad: requireRouteAccess('/capacity'),
   component: TerminalCapacityComponent,
 })
 

@@ -2,9 +2,9 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 
-import { Button } from "../components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
-import { AddBerthRequest, BerthRequestFormData } from "../components/berth-requests/add-berth-request";
+import { Button } from "../../components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../components/ui/tooltip";
+import { AddBerthRequest, BerthRequestFormData } from "../../components/berth-requests/add-berth-request";
 
 export const Route = createFileRoute('/berth-request-add')({
   component: AddBerthRequestComponent,

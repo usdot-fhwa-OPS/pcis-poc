@@ -1,10 +1,10 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useContext, useRef } from 'react';
 
-import { Button } from "../components/ui/button";
-import { ModifyBerthRequest } from "../components/berth-requests/modify-berth-request";
-import { BerthRequestFormData } from '../components/berth-requests/add-berth-request';
-import { UserContext } from '../AppContext';
+import { Button } from "../../components/ui/button";
+import { ModifyBerthRequest } from "../../components/berth-requests/modify-berth-request";
+import { BerthRequestFormData } from '../../components/berth-requests/add-berth-request';
+import { UserContext } from '../../AppContext';
 
 export const Route = createFileRoute('/berth-request-modify')({
   component: ModifyBerthRequestComponent,

@@ -2,15 +2,15 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useContext, useEffect, useState } from 'react'
 
 
-import { useAppDispatch } from '../hooks';
-import { populate } from '../components/berth-requests/berth-request-state';
-import { berthRequestList, deleteBerthRequest, berthConfigList, updateBerthRequest, berthRequestDecision } from '../components/berth-requests/berth-request-client';
-import { TerminalOperatorBerthRequestsTable } from '../components/berth-requests/terminal-manager-table/berth-request-terminal-manager-table';
-import { UserContext } from '../AppContext';
-import { BerthRequestDomain } from '../components/berth-requests/berth-request-domain';
-import { BerthConfigDomain } from '../components/berth-requests/berth-config-domain';
-import { Button } from "../components/ui/button.tsx";
-import { BerthAvailability } from "../components/berth/berth-availability.tsx";
+import { useAppDispatch } from '../../hooks';
+import { populate } from '../../components/berth-requests/berth-request-state';
+import { berthRequestList, deleteBerthRequest, berthConfigList, updateBerthRequest, berthRequestDecision } from '../../components/berth-requests/berth-request-client';
+import { TerminalOperatorBerthRequestsTable } from '../../components/berth-requests/terminal-manager-table/berth-request-terminal-manager-table';
+import { UserContext } from '../../AppContext';
+import { BerthRequestDomain } from '../../components/berth-requests/berth-request-domain';
+import { BerthConfigDomain } from '../../components/berth-requests/berth-config-domain';
+import { Button } from "../../components/ui/button.tsx";
+import { BerthAvailability } from "../../components/berth/berth-availability.tsx";
 
 export const Route = createFileRoute('/berth-manager')({
   component: RouteComponent,

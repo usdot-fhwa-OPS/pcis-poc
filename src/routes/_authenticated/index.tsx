@@ -15,7 +15,7 @@ import { TransOpAnalyticsDashboard } from '../../components/analytics/transop-an
 import type { BCOAnalyticsData, TerminalAnalyticsData, TransOpAnalyticsData } from '../../components/analytics/analytics-types.tsx';
 
 //Three Imports needed for Amplify Data Queries and CRUD methods 
-import { SelectionSet } from 'aws-amplify/data';
+import { SelectionSet } from '../../../amplify/data';
 import type { Schema } from '../../../amplify/data/resource.ts';
 import { useAppDispatch, useAppSelector } from '../../hooks.tsx';
 import { getTerminalCapacityList, populate } from '../../components/terminal-capacity/terminal-capacity-state.tsx';

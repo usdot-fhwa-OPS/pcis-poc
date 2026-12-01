@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { columns } from "../components/cargo/columns"
-import { DataTable } from "../components/cargo/cargo-table"
+import { columns } from "../../components/cargo/columns"
+import { DataTable } from "../../components/cargo/cargo-table"
 import { useEffect, useState } from "react"
 
 //Three Imports needed for Amplify Data Queries and CRUD methods
 import { SelectionSet } from 'aws-amplify/data';
-import type { Schema } from '../../amplify/data/resource';
-import { listCargoUnits } from '../components/cargo/cargo-units-client';
+import type { Schema } from '../../../amplify/data/resource';
+import { listCargoUnits } from '../../components/cargo/cargo-units-client';
 
 //const client = generateClient<Schema>();
 

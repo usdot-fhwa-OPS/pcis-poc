@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
-import { Badge } from "../components/ui/badge";
+import { Badge } from "../../components/ui/badge";
 import { Bell, CalendarCheck, CircleCheckBig, Clock, Info, Settings, TriangleAlert } from "lucide-react"
 import { format, formatDistanceToNow, isAfter, subHours } from "date-fns"
-import { useNotifications, Notifications } from '../hooks/useNotifications';
+import { useNotifications, Notifications } from '../../hooks/useNotifications';
 
 export const Route = createFileRoute('/notifications')({
   component: RouteComponent,

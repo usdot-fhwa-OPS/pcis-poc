@@ -1,12 +1,12 @@
 import { createFileRoute, Outlet, useMatchRoute } from '@tanstack/react-router'
 import { useContext, useEffect, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { HazardousCargoTable } from '../components/hazardous-cargo/hazardous-cargo-table'
-import { HazardousCargoItem } from '../components/hazardous-cargo/hazardous-cargo-types'
-import { hazardousCargoList } from '../components/hazardous-cargo/hazardous-cargos-client'
-import { useAppDispatch } from '../hooks'
-import { populate } from '../components/hazardous-cargo/hazardous-cargo-state'
-import { UserContext } from '../AppContext'
+import { HazardousCargoTable } from '../../components/hazardous-cargo/hazardous-cargo-table'
+import { HazardousCargoItem } from '../../components/hazardous-cargo/hazardous-cargo-types'
+import { hazardousCargoList } from '../../components/hazardous-cargo/hazardous-cargos-client'
+import { useAppDispatch } from '../../hooks'
+import { populate } from '../../components/hazardous-cargo/hazardous-cargo-state'
+import { UserContext } from '../../AppContext'
 
 export const Route = createFileRoute('/hazardous-cargo')({
   component: HazardousCargoPage,
