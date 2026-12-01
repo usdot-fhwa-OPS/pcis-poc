@@ -6,9 +6,6 @@ import { Label } from '../components/ui/label'
 import { trackReservation, TrackingNotFoundError, type TrackingResult } from '../components/public-tracking/tracking-client'
 import { TrackingResultView } from '../components/public-tracking/tracking-view'
 
-// Public guest page. Rendered outside the sign-in layout (see PUBLIC_PATHS in __root.tsx).
-// Deep link: /track?code=PCIS-XXXX-XXXX pre-fills the confirmation code only; the cargo unit ID
-// is the second factor and is never put in the URL.
 export const Route = createFileRoute('/track')({
   validateSearch: (search: Record<string, unknown>): { code?: string } =>
     typeof search.code === 'string' && search.code.trim() ? { code: search.code.trim() } : {},
@@ -35,7 +32,7 @@ function TrackPage() {
     try {
       const data = await trackReservation(code, cargoUnitID)
       setResult({ data, cargoUnitID, at: Date.now() })
-      // On a phone the result starts below the fold; bring it into view.
+      // On a phone the result starts below the fold; bring it into view
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (err) {
       setResult(null)
