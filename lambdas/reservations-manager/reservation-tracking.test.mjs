@@ -38,7 +38,7 @@ const CARGO = {
   "MSCU-2": { cargoUnitID: "MSCU-2", billOfLading: "BL-888", vesselID: "1002", containerStatus: "On-Ship" },
 };
 const BERTH_CONFIG = {
-  NNMT: { terminalId: "NNMT", terminalName: "Newport News Marine Terminal", address: "25th St & Warwick Blvd Newport News, VA 23607", terminalEmail: "ops@example.com", overtimeRatePerHour: "250" },
+  NNMT: { terminalId: "NNMT", terminalName: "Newport News Marine Terminal", address: "25th St & Warwick Blvd Newport News, VA 23607", timezone: "America/New_York", terminalEmail: "ops@example.com", overtimeRatePerHour: "250" },
 };
 const PEOPLE = {
   "to@example.com": { name: "Carlos Martinez", role: "Terminal Operator" },
@@ -81,7 +81,7 @@ describe("POST /public/track", () => {
       status: "CONFIRMED",
       modifiedByTerminal: true,
       updatedAt: "2026-11-19T16:00:00.000Z",
-      terminal: { id: "NNMT", name: "Newport News Marine Terminal", address: "25th St & Warwick Blvd Newport News, VA 23607" },
+      terminal: { id: "NNMT", name: "Newport News Marine Terminal", address: "25th St & Warwick Blvd Newport News, VA 23607", timezone: "America/New_York" },
       window: { start: "2026-11-20T14:00:00.000Z", end: "2026-11-20T15:30:00.000Z" },
       requestedStartAt: "2026-11-20T13:00:00.000Z",
       twicEscortRequired: true,
@@ -99,6 +99,7 @@ describe("POST /public/track", () => {
           arrivalDate: null, pickupStatus: null, bcoName: null, transportationCoordinatorName: null,
         },
       ],
+      matchedCargoUnitIDs: ["HLCU-1"],
       history: [
         { type: "CREATED", status: "REQUESTED", at: "2026-11-19T15:00:00.000Z", actor: { name: "Robert Brown", role: "Trucking Operator" } },
         { type: "MODIFIED", status: "CONFIRMED", at: "2026-11-19T16:00:00.000Z", actor: { name: "Carlos Martinez", role: "Terminal Operator" } },
@@ -151,9 +152,39 @@ describe("POST /public/track", () => {
     assert.equal(res.body.twicEscortRequired, null);
   });
 
-  test("a terminal with no BerthConfig record returns null name and address", async () => {
+  test("the confirmed window stays visible after confirmation: in progress, late, changed, cancelled or finished", async () => {
+    for (const status of ["IN_PROGRESS", "LATE", "COMPLETED", "NO_SHOW", "CHANGE_REQUESTED", "CANCELLED"]) {
+      const db = fakeDb({ reservations: [{ ...RESERVATION, status, confirmedAt: "2026-11-19T16:00:00.000Z" }] });
+      const res = await track(db, { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
+      assert.deepEqual(res.body.window, { start: "2026-11-20T14:00:00.000Z", end: "2026-11-20T15:30:00.000Z" }, status);
+    }
+  });
+
+  test("no window for a visit the terminal never confirmed: requested, denied, or cancelled while requested", async () => {
+    for (const status of ["REQUESTED", "DENIED", "CANCELLED"]) {
+      const db = fakeDb({ reservations: [{ ...RESERVATION, status }] });
+      const res = await track(db, { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
+      assert.equal(res.body.window, null, status);
+    }
+  });
+
+  test("matchedCargoUnitIDs names the unit the factor matched: its ID, its BL or its booking number", async () => {
+    const cases = { "HLCU-1": ["HLCU-1"], "bl-777": ["HLCU-1"], "BL-888": ["MSCU-2"], "bkg-5501": ["MSCU-2"] };
+    for (const [factor, expected] of Object.entries(cases)) {
+      const res = await track(fakeDb(), { code: "PCIS-AB12-CD34", factor });
+      assert.deepEqual(res.body.matchedCargoUnitIDs, expected, factor);
+    }
+  });
+
+  test("a BL shared by several units on the visit matches all of them, in move order", async () => {
+    const cargo = { ...CARGO, "MSCU-2": { ...CARGO["MSCU-2"], billOfLading: "BL-777" } };
+    const res = await track(fakeDb({ cargo }), { code: "PCIS-AB12-CD34", factor: "BL-777" });
+    assert.deepEqual(res.body.matchedCargoUnitIDs, ["HLCU-1", "MSCU-2"]);
+  });
+
+  test("a terminal with no BerthConfig record returns null name, address and time zone", async () => {
     const res = await track(fakeDb({ berthConfig: {} }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
-    assert.deepEqual(res.body.terminal, { id: "NNMT", name: null, address: null });
+    assert.deepEqual(res.body.terminal, { id: "NNMT", name: null, address: null, timezone: null });
   });
 
   test("an actor the lookup can't find shows as null, and the lookup runs once per person", async () => {
