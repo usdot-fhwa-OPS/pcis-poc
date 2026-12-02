@@ -29,8 +29,8 @@ const STATUS_STYLES: Record<
     dot: "bg-slate-500",
   },
   Discharged: {
-    badge: "rounded-md border-slate-300 bg-slate-100 text-slate-800",
-    interactive: "hover:bg-slate-200",
+    badge: "rounded-full border-slate-300 bg-slate-100 text-slate-800",
+    interactive: "bg-slate-200",
     dot: "bg-slate-500",
   },
   Released: {
