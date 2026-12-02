@@ -1,6 +1,6 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { Loader2, Search } from 'lucide-react'
+import { ArrowLeft, Loader2, Search } from 'lucide-react'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { trackReservation, TrackingNotFoundError, type TrackingResult } from '../components/public-tracking/tracking-client'
@@ -15,30 +15,31 @@ export const Route = createFileRoute('/track')({
 function TrackPage() {
   const { code: codeParam } = Route.useSearch()
   const [code, setCode] = useState(codeParam ?? '')
-  const [cargoUnitID, setCargoUnitID] = useState('')
+  // Second factor: a cargo unit ID or a bill of lading number.
+  const [factor, setFactor] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<{ data: TrackingResult; cargoUnitID: string; at: number } | null>(null)
+  const [result, setResult] = useState<{ data: TrackingResult; factor: string; at: number } | null>(null)
   const resultRef = useRef<HTMLDivElement>(null)
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!code.trim() || !cargoUnitID.trim()) {
-      setError('Enter both your confirmation code and cargo unit ID.')
+    if (!code.trim() || !factor.trim()) {
+      setError('Enter both your confirmation code and a cargo unit ID or bill of lading number.')
       return
     }
     setLoading(true)
     setError(null)
     try {
-      const data = await trackReservation(code, cargoUnitID)
-      setResult({ data, cargoUnitID, at: Date.now() })
+      const data = await trackReservation(code, factor)
+      setResult({ data, factor, at: Date.now() })
       // On a phone the result starts below the fold; bring it into view
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     } catch (err) {
       setResult(null)
       setError(
         err instanceof TrackingNotFoundError
-          ? "We couldn't find a reservation matching that confirmation code and cargo unit ID. Check both and try again."
+          ? "We couldn't find a reservation matching that confirmation code and cargo unit ID or bill of lading number. Check both and try again."
           : (err as Error).message
       )
     } finally {
@@ -50,8 +51,25 @@ function TrackPage() {
     <div className="min-h-screen bg-gray-50">
       <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 sm:gap-5 sm:px-6 sm:py-8">
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
-          <h1 className="text-lg font-semibold text-gray-900">Track a reservation</h1>
-          <p className="mt-1 text-sm text-gray-500">Enter the confirmation code from your reservation and one of its cargo unit IDs.</p>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-lg font-semibold text-gray-900">Track a reservation</h1>
+              <p className="mt-1 text-sm text-gray-500">
+                Enter the confirmation code from your reservation and one of its cargo unit IDs or bill of lading numbers.
+              </p>
+            </div>
+            {/* Once a result shows, its header has the Exit button instead. */}
+            {!result && (
+              <Link
+                to="/"
+                className="inline-flex shrink-0 items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 shadow-sm transition-colors hover:bg-gray-50"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span className="hidden sm:inline">Back to sign in</span>
+                <span className="sm:hidden">Sign in</span>
+              </Link>
+            )}
+          </div>
 
           <form onSubmit={onSubmit} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end" noValidate>
             <div className="flex flex-col gap-1.5">
@@ -69,13 +87,13 @@ function TrackPage() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="track-cargo">Cargo unit ID</Label>
+              <Label htmlFor="track-cargo">Cargo unit ID or Bill of Lading number</Label>
               <Input
                 id="track-cargo"
-                name="cargoUnitID"
-                value={cargoUnitID}
-                onChange={(e) => setCargoUnitID(e.target.value)}
-                placeholder="e.g. ABCU1234567"
+                name="factor"
+                value={factor}
+                onChange={(e) => setFactor(e.target.value)}
+                placeholder="e.g. ABCU1234567 or a BL number"
                 autoCapitalize="characters"
                 autoComplete="off"
                 spellCheck={false}
@@ -101,7 +119,7 @@ function TrackPage() {
         </section>
 
         <div ref={resultRef} className="scroll-mt-4">
-          {result && <TrackingResultView key={result.at} data={result.data} cargoUnitID={result.cargoUnitID} />}
+          {result && <TrackingResultView key={result.at} data={result.data} factor={result.factor} />}
         </div>
       </main>
     </div>

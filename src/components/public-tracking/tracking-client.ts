@@ -38,17 +38,18 @@ export type TrackingResult = {
   equipment: string[]
   cargoUnits: TrackingCargoUnit[]
   history: TrackingHistoryEntry[]
+  matchedCargoUnitIDs?: string[]
 }
 
 export class TrackingNotFoundError extends Error {}
 
-export async function trackReservation(code: string, cargoUnitID: string): Promise<TrackingResult> {
+export async function trackReservation(code: string, factor: string): Promise<TrackingResult> {
   let response: Response
   try {
     response = await fetch(TRACK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: code.trim().toUpperCase(), factor: cargoUnitID.trim().toUpperCase() }),
+      body: JSON.stringify({ code: code.trim().toUpperCase(), factor: factor.trim().toUpperCase() }),
     })
   } catch {
     throw new Error("We couldn't reach the tracking service. Check your connection and try again.")

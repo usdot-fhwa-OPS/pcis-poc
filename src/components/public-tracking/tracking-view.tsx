@@ -1,54 +1,70 @@
 import { Link } from '@tanstack/react-router'
-import { AlertTriangle, Check, LogOut, MapPin, ShieldAlert, X } from 'lucide-react'
+import { AlertTriangle, Check, LogOut, MapPin, PenLine, ShieldAlert, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { TrackingCargoUnit, TrackingHistoryEntry, TrackingResult } from './tracking-client'
 
 const TERMINAL_TIME_ZONE = 'America/New_York'
 
-type Status = 'REQUESTED' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'LATE' | 'CANCELLED'
+const STATUSES = [
+  'REQUESTED', 'CONFIRMED', 'DENIED', 'IN_PROGRESS', 'COMPLETED', 'LATE', 'NO_SHOW', 'CANCELLED', 'CHANGE_REQUESTED',
+] as const
+type Status = (typeof STATUSES)[number]
 
 function normalizeStatus(raw: string | null | undefined): Status | null {
   const s = String(raw ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_')
   if (s === 'CANCELED') return 'CANCELLED'
   if (s === 'INPROGRESS' || s === 'CHECKED_IN') return 'IN_PROGRESS'
   if (s === 'COMPLETE') return 'COMPLETED'
-  return (['REQUESTED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'LATE', 'CANCELLED'] as const).find((x) => x === s) ?? null
+  if (s === 'NOSHOW') return 'NO_SHOW'
+  return STATUSES.find((x) => x === s) ?? null
 }
 
 const STATUS_LABEL: Record<Status, string> = {
   REQUESTED: 'Requested',
   CONFIRMED: 'Confirmed',
+  DENIED: 'Denied',
   IN_PROGRESS: 'In Progress',
   COMPLETED: 'Completed',
   LATE: 'Late',
+  NO_SHOW: 'No Show',
   CANCELLED: 'Cancelled',
+  CHANGE_REQUESTED: 'Change Requested',
 }
 
 const STATUS_PILL: Record<Status, string> = {
   REQUESTED: 'bg-blue-50 text-blue-700 border-blue-200',
   CONFIRMED: 'bg-green-50 text-green-700 border-green-200',
+  DENIED: 'bg-red-50 text-red-700 border-red-200',
   IN_PROGRESS: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   COMPLETED: 'bg-gray-100 text-gray-700 border-gray-300',
   LATE: 'bg-amber-50 text-amber-800 border-amber-300',
+  NO_SHOW: 'bg-red-50 text-red-700 border-red-200',
   CANCELLED: 'bg-red-50 text-red-700 border-red-200',
+  CHANGE_REQUESTED: 'bg-violet-50 text-violet-700 border-violet-200',
 }
 
 const STATUS_DOT: Record<Status, string> = {
   REQUESTED: 'bg-blue-600',
   CONFIRMED: 'bg-green-600',
+  DENIED: 'bg-red-600',
   IN_PROGRESS: 'bg-indigo-600',
   COMPLETED: 'bg-gray-500',
   LATE: 'bg-amber-500',
+  NO_SHOW: 'bg-red-600',
   CANCELLED: 'bg-red-600',
+  CHANGE_REQUESTED: 'bg-violet-600',
 }
 
 const STATUS_TEXT: Record<Status, string> = {
   REQUESTED: 'text-blue-700',
   CONFIRMED: 'text-green-700',
+  DENIED: 'text-red-700',
   IN_PROGRESS: 'text-indigo-700',
   COMPLETED: 'text-gray-700',
   LATE: 'text-amber-700',
+  NO_SHOW: 'text-red-700',
   CANCELLED: 'text-red-700',
+  CHANGE_REQUESTED: 'text-violet-700',
 }
 
 const statusLabel = (raw: string) => {
@@ -162,8 +178,8 @@ function StatusPill({ status }: { status: string }) {
 
 // Timeline
 
-type StepState = 'done' | 'current' | 'upcoming' | 'late' | 'cancelled'
-type Step = { key: string; label: string; state: StepState; at?: string; note?: string }
+type StepTone = 'done' | 'warn' | 'change' | 'stop' | 'upcoming'
+type Step = { key: string; label: string; tone: StepTone; current?: boolean; at?: string; note?: string }
 
 function historyAt(history: TrackingHistoryEntry[], status: Status, which: 'first' | 'last' = 'last') {
   const hits = history.filter((h) => normalizeStatus(h.status) === status)
@@ -171,86 +187,73 @@ function historyAt(history: TrackingHistoryEntry[], status: Status, which: 'firs
 }
 
 function buildSteps(data: TrackingResult): Step[] {
-  const status = normalizeStatus(data.status)
+  const status = normalizeStatus(data.status) ?? 'REQUESTED'
   const { history } = data
-  const confirmedNote = data.modifiedByTerminal ? 'Time changed by terminal' : undefined
-  const requested: Step = { key: 'REQUESTED', label: 'Requested', state: 'done', at: historyAt(history, 'REQUESTED', 'first') }
-  const confirmed = (state: StepState): Step => ({
-    key: 'CONFIRMED',
-    label: 'Confirmed',
-    state,
-    at: historyAt(history, 'CONFIRMED'),
-    note: state === 'upcoming' ? undefined : confirmedNote,
+  const step = (key: Status, tone: StepTone, extra: Partial<Step> = {}): Step => ({
+    key,
+    label: STATUS_LABEL[key],
+    tone,
+    at: tone === 'upcoming' ? undefined : historyAt(history, key, key === 'REQUESTED' ? 'first' : 'last'),
+    ...extra,
   })
-  const inProgress = (state: StepState): Step => ({ key: 'IN_PROGRESS', label: 'In Progress', state, at: historyAt(history, 'IN_PROGRESS') })
-  const completed = (state: StepState): Step => ({ key: 'COMPLETED', label: 'Completed', state, at: historyAt(history, 'COMPLETED') })
+  const confirmedNote = data.modifiedByTerminal ? 'Time changed by terminal' : undefined
+  const requested = step('REQUESTED', 'done')
+  const confirmed = step('CONFIRMED', 'done', { note: confirmedNote })
+  const inProgress = step('IN_PROGRESS', 'done')
+  const wasLate = status === 'LATE' || !!historyAt(history, 'LATE')
+  const late = step('LATE', 'warn', { current: status === 'LATE', note: 'Arrival window missed' })
+  const confirmedPath = [requested, confirmed, inProgress]
 
   switch (status) {
-    case 'CONFIRMED':
-      return [requested, confirmed('current'), inProgress('upcoming'), completed('upcoming')]
-    case 'IN_PROGRESS':
-      return [requested, confirmed('done'), inProgress('current'), completed('upcoming')]
-    case 'COMPLETED':
-      return [requested, confirmed('done'), inProgress('done'), completed('current')]
-    case 'LATE':
-      // Late takes the "In progress" slot: the driver hasn't arrived inside the confirmed window
-      return [
-        requested,
-        confirmed('done'),
-        { key: 'LATE', label: 'Late', state: 'late', at: historyAt(history, 'LATE'), note: 'Arrival window missed' },
-        completed('upcoming'),
-      ]
-    case 'CANCELLED': {
-      // Show only the stages actually reached, then end the line at Cancelled
-      const reached: Step[] = [requested]
-      if (historyAt(history, 'CONFIRMED')) reached.push(confirmed('done'))
-      if (historyAt(history, 'IN_PROGRESS')) reached.push(inProgress('done'))
-      return [...reached, { key: 'CANCELLED', label: 'Cancelled', state: 'cancelled', at: historyAt(history, 'CANCELLED') }]
-    }
     case 'REQUESTED':
-    default:
-      return [{ ...requested, state: 'current' }, confirmed('upcoming'), inProgress('upcoming'), completed('upcoming')]
+      return [{ ...requested, current: true }, step('CONFIRMED', 'upcoming'), step('IN_PROGRESS', 'upcoming'), step('COMPLETED', 'upcoming')]
+    case 'DENIED':
+      return [requested, step('DENIED', 'stop', { current: true, note: 'Request denied by terminal' })]
+    case 'CONFIRMED':
+      return [requested, { ...confirmed, current: true }, step('IN_PROGRESS', 'upcoming'), step('COMPLETED', 'upcoming')]
+    case 'IN_PROGRESS':
+      return [requested, confirmed, { ...inProgress, current: true }, step('COMPLETED', 'upcoming')]
+    case 'LATE':
+      return [...confirmedPath, late, step('COMPLETED', 'upcoming')]
+    case 'COMPLETED':
+      return [...confirmedPath, ...(wasLate ? [late] : []), step('COMPLETED', 'done', { current: true })]
+    case 'NO_SHOW':
+      return [...confirmedPath, ...(wasLate ? [late] : []), step('NO_SHOW', 'stop', { current: true })]
+    case 'CANCELLED':
+      return [...confirmedPath, step('CANCELLED', 'stop', { current: true })]
+    case 'CHANGE_REQUESTED':
+      return [...confirmedPath, step('CHANGE_REQUESTED', 'change', { current: true })]
   }
 }
 
-function StepIcon({ state }: { state: StepState }) {
-  const base = 'relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full'
-  switch (state) {
-    case 'done':
-      return (
-        <span className={cn(base, 'bg-green-600 text-white')}>
-          <Check className="h-3.5 w-3.5" strokeWidth={3} />
-        </span>
-      )
-    case 'current':
-      return (
-        <span className={cn(base, 'bg-green-600 text-white ring-4 ring-green-100')}>
-          <Check className="h-3.5 w-3.5" strokeWidth={3} />
-        </span>
-      )
-    case 'late':
-      return (
-        <span className={cn(base, 'bg-amber-500 text-white ring-4 ring-amber-100')}>
-          <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2.5} />
-        </span>
-      )
-    case 'cancelled':
-      return (
-        <span className={cn(base, 'bg-red-600 text-white ring-4 ring-red-100')}>
-          <X className="h-3.5 w-3.5" strokeWidth={3} />
-        </span>
-      )
-    default:
-      return <span className={cn(base, 'border-2 border-gray-300 bg-white')} />
-  }
+const TONE_STYLE: Record<StepTone, { icon: string; ring: string; label: string; line: string }> = {
+  done: { icon: 'bg-green-600 text-white', ring: 'ring-4 ring-green-100', label: 'text-gray-900', line: 'bg-green-600' },
+  warn: { icon: 'bg-amber-500 text-white', ring: 'ring-4 ring-amber-100', label: 'text-amber-700', line: 'bg-amber-400' },
+  change: { icon: 'bg-violet-600 text-white', ring: 'ring-4 ring-violet-100', label: 'text-violet-700', line: 'bg-violet-400' },
+  stop: { icon: 'bg-red-600 text-white', ring: 'ring-4 ring-red-100', label: 'text-red-700', line: 'bg-red-400' },
+  upcoming: { icon: 'border-2 border-gray-300 bg-white', ring: '', label: 'text-gray-400', line: 'bg-gray-200' },
 }
 
-const labelColor = (state: StepState) =>
-  state === 'upcoming' ? 'text-gray-400' : state === 'late' ? 'text-amber-700' : state === 'cancelled' ? 'text-red-700' : 'text-gray-900'
+function StepIcon({ step }: { step: Step }) {
+  const style = TONE_STYLE[step.tone]
+  const Icon = { done: Check, warn: AlertTriangle, change: PenLine, stop: X, upcoming: null }[step.tone]
+  return (
+    <span
+      className={cn(
+        'relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
+        style.icon,
+        step.current && style.ring
+      )}
+    >
+      {Icon && <Icon className="h-3.5 w-3.5" strokeWidth={step.tone === 'done' || step.tone === 'stop' ? 3 : 2.5} />}
+    </span>
+  )
+}
 
-// A segment is green when the step after it has been reached
-const segmentColor = (next: Step) =>
-  next.state === 'upcoming' ? 'bg-gray-200' : next.state === 'late' ? 'bg-amber-400' : next.state === 'cancelled' ? 'bg-red-400' : 'bg-green-600'
+const labelColor = (step: Step) => TONE_STYLE[step.tone].label
+
+// A segment takes the colour of the step it leads to.
+const segmentColor = (next: Step) => TONE_STYLE[next.tone].line
 
 function Timeline({ steps }: { steps: Step[] }) {
   return (
@@ -262,9 +265,9 @@ function Timeline({ steps }: { steps: Step[] }) {
             {i < steps.length - 1 && (
               <span className={cn('absolute left-[11px] top-6 h-[calc(100%-1.5rem)] w-0.5', segmentColor(steps[i + 1]))} aria-hidden />
             )}
-            <StepIcon state={step.state} />
+            <StepIcon step={step} />
             <div className="min-w-0 pt-0.5">
-              <p className={cn('text-sm font-medium', labelColor(step.state))}>{step.label}</p>
+              <p className={cn('text-sm font-medium', labelColor(step))}>{step.label}</p>
               {step.at && <p className="text-xs text-gray-500">{formatStamp(step.at)}</p>}
               {step.note && <p className="text-xs font-medium text-amber-700">{step.note}</p>}
             </div>
@@ -279,8 +282,8 @@ function Timeline({ steps }: { steps: Step[] }) {
             {i < steps.length - 1 && (
               <span className={cn('absolute left-1/2 top-[11px] h-0.5 w-full', segmentColor(steps[i + 1]))} aria-hidden />
             )}
-            <StepIcon state={step.state} />
-            <p className={cn('mt-2 text-sm font-medium', labelColor(step.state))}>{step.label}</p>
+            <StepIcon step={step} />
+            <p className={cn('mt-2 text-sm font-medium', labelColor(step))}>{step.label}</p>
             {step.at && <p className="text-xs text-gray-500">{formatStamp(step.at)}</p>}
             {step.note && <p className="text-xs font-medium text-amber-700">{step.note}</p>}
           </li>
@@ -299,6 +302,9 @@ const HISTORY_LABEL: Record<Status, string> = {
   COMPLETED: 'Pickup completed',
   LATE: 'Marked late',
   CANCELLED: 'Reservation cancelled',
+  DENIED: 'Request denied',
+  NO_SHOW: 'Marked no-show',
+  CHANGE_REQUESTED: 'Change requested',
 }
 
 function historyLabel(h: TrackingHistoryEntry, data: TrackingResult) {
@@ -308,11 +314,31 @@ function historyLabel(h: TrackingHistoryEntry, data: TrackingResult) {
   return HISTORY_LABEL[s]
 }
 
-export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult; cargoUnitID: string }) {
+// What to show where the pickup window would be, when the API has none for this status.
+const NO_WINDOW_TEXT: Partial<Record<Status, string>> = {
+  REQUESTED: 'Awaiting terminal confirmation',
+  DENIED: 'Request denied',
+  CANCELLED: 'Cancelled',
+}
+
+/**
+ * Only the cargo unit the guest entered is shown
+ */
+function matchedUnit(data: TrackingResult, factor: string): TrackingCargoUnit | undefined {
+  const units = data.cargoUnits
+  const f = factor.trim().toUpperCase()
+  return (
+    units.find((u) => u.cargoUnitID.toUpperCase() === f) ??
+    units.find((u) => data.matchedCargoUnitIDs?.includes(u.cargoUnitID)) ??
+    (units.length === 1 ? units[0] : undefined)
+  )
+}
+
+export function TrackingResultView({ data, factor }: { data: TrackingResult; factor: string }) {
   const status = normalizeStatus(data.status)
   const units = data.cargoUnits
-  // Only the cargo unit the guest entered is shown; the header still counts every unit on the reservation.
-  const unit = units.find((u) => u.cargoUnitID.toUpperCase() === cargoUnitID.trim().toUpperCase()) as TrackingCargoUnit | undefined
+  const unit = matchedUnit(data, factor)
+  const noWindowText = (status && NO_WINDOW_TEXT[status]) ?? 'Not available'
 
   const terminalName = data.terminal.name ?? data.terminal.id
   const pickupWindow = data.window ? formatWindow(data.window.start, data.window.end) : null
@@ -367,7 +393,7 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
             <Row label="Cargo Status">{unit?.containerStatus ?? '—'}</Row>
             <Row label="Location">{joinDot([unit?.location && `Block ${unit.location}`, terminalName]) || '—'}</Row>
             <Row label="Pickup">
-              {windowStart ? <span className="font-medium text-blue-600">{`${dayLabel(windowStart)} ${time(windowStart)}`}</span> : 'Not yet scheduled'}
+              {windowStart ? <span className="font-medium text-blue-600">{`${dayLabel(windowStart)} ${time(windowStart)}`}</span> : noWindowText}
             </Row>
             <Row label="TC Assigned">{unit?.transportationCoordinatorName ?? '—'}</Row>
             <Row label="Last Updated">
@@ -386,7 +412,7 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
           <dl>
             <Row label="Reservation">
               <span className={cn('font-medium', status ? STATUS_TEXT[status] : '')}>{statusLabel(data.status)}</span>
-              {data.modifiedByTerminal && status !== 'CANCELLED' && (
+              {data.modifiedByTerminal && status !== 'CANCELLED' && status !== 'DENIED' && (
                 <span className="mt-0.5 block text-xs font-medium text-amber-700">Terminal changed the requested time</span>
               )}
             </Row>
@@ -403,7 +429,7 @@ export function TrackingResultView({ data, cargoUnitID }: { data: TrackingResult
               )}
             </Row>
             <Row label="Pickup Window">
-              {pickupWindow ?? <span className="text-gray-500">{status === 'CANCELLED' ? 'Cancelled' : 'Awaiting terminal confirmation'}</span>}
+              {pickupWindow ?? <span className="text-gray-500">{noWindowText}</span>}
             </Row>
             <Row label="TWIC Escort">
               {data.twicEscortRequired === true ? (
