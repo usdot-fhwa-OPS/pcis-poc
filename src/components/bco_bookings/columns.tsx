@@ -14,7 +14,6 @@ import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 
 import { CargoStatusBadge } from "./cargo-status-badge.tsx";
 import { HoldsBadges } from "../cargo/holds-badges.tsx";
-import { normalizeHolds } from "../cargo/cargo-availability";
 
 
 export const columns = (): ColumnDef<any>[] => {
