@@ -24,17 +24,16 @@ const STATUS_STYLES: Record<
   { badge: string; interactive?: string; dot: string }
 > = {
   "On-Ship": {
-    badge: "border-slate-300 bg-slate-100 text-slate-800",
+    badge: "rounded-md border-slate-300 bg-slate-100 text-slate-800",
     interactive: "hover:bg-slate-200",
     dot: "bg-slate-500",
   },
   Discharged: {
-    badge: "border-slate-300 bg-slate-100 text-slate-800",
-    interactive: "hover:bg-amber-200",
+    badge: "rounded-md border-slate-300 bg-slate-100 text-slate-800",
     dot: "bg-slate-500",
   },
   Released: {
-    badge: "border-emerald-300 rounded-full bg-emerald-100 text-emerald-900",
+    badge: "rounded-full border-emerald-300 bg-emerald-100 text-emerald-900",
     dot: "bg-emerald-600",
   },
 }
@@ -97,7 +96,7 @@ export function CargoStatusCell({
   if (isLocked) {
     return (
       <span
-        className={`inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-medium ${currentStyle.badge}`}
+        className={`inline-flex items-center border px-2.5 py-1 text-xs font-medium ${currentStyle.badge}`}
       >
         {statusPill}
       </span>

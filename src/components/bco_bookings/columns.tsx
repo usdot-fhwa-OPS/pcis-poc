@@ -39,13 +39,6 @@ export const columns = (): ColumnDef<any>[] => {
       accessorKey: "holds",
       header: "Holds",
       cell: ({ row }) => <HoldsBadges holds={row.original.holds} />,
-      filterFn: (row, _columnId, filterValue: unknown) => {
-        const query = String(filterValue ?? "").trim().toLowerCase()
-        if (!query) return true
-        return normalizeHolds(row.original.holds).some((hold) =>
-          hold.toLowerCase().includes(query)
-        )
-      },
     },
     { accessorKey: "arrivalDate", header: "Estimated Day of Arrival" },
   ];
