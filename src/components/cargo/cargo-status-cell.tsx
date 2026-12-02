@@ -61,7 +61,9 @@ export function CargoStatusCell({
     setStatus(toCargoStatus(initialStatus))
   }, [initialStatus])
 
-  const isLocked = readOnly || status === "Released"
+  const LOCKED_STATUSES: CargoStatus[] = ["Discharged", "Released"]
+
+  const isLocked = readOnly || LOCKED_STATUSES.includes(status)
 
   const handleStatusChange = async (val: string) => {
     const nextStatus = toCargoStatus(val)
