@@ -7,10 +7,6 @@ export interface AuthState {
   role: string | null
 }
 
-/**
- * Reads the signed-in user's custom:role from Cognito.
- * Returns null if unauthenticated or if no role is assigned.
- */
 export async function getUserRole(): Promise<string | null> {
   try {
     const attributes = await fetchUserAttributes()
@@ -20,10 +16,6 @@ export async function getUserRole(): Promise<string | null> {
   }
 }
 
-/**
- * Distinguishes unauthenticated guests from authenticated users who
- * simply lack a custom:role attribute.
- */
 export async function getAuthState(): Promise<AuthState> {
   try {
     const attributes = await fetchUserAttributes()
@@ -46,9 +38,6 @@ export function requireRouteAccess(routePath: string) {
   return async ({ context }: { context: { auth?: AuthState } }) => {
     const auth = context.auth ?? (await getAuthState())
 
-    // If the user is not signed in yet, do not redirect here;
-    // _authenticated.tsx will render <Auth> (Amplify login) instead of <Outlet />.
-    // Once signed in, _authenticated calls router.invalidate() to re-run this guard.
     if (!auth.isAuthenticated) {
       return
     }

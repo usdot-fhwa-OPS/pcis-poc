@@ -42,7 +42,6 @@ function AuthenticatedShell() {
   const [userSecurityAttributes, setUserSecurityAttributes] =
     useState<UserAttributes>({})
 
-  // Re-run route guards after interactive login on a protected URL
   useEffect(() => {
     if (user && !auth.isAuthenticated) {
       router.invalidate()
@@ -74,7 +73,7 @@ function AuthenticatedShell() {
     }
   }, [user])
 
-  // Wait for router.invalidate() so unauthorized child routes never flash
+  
   if (!auth.isAuthenticated) {
     return null
   }
