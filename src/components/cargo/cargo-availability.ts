@@ -47,12 +47,12 @@ export function getUnselectableReason(
 
   if (cargo.containerStatus !== "Released") {
     reasons.push(
-      `Status is "${cargo.containerStatus ?? "Unknown"}" (must be Released)`
+      `Cargo Status must be "Released" before assignment`
     )
   }
 
   if (holds.length > 0) {
-    reasons.push(`Active holds: ${holds.join(", ")}`)
+    reasons.push(`Active Holds: ${holds.join(", ")}`)
   }
 
   return reasons.length > 0 ? reasons.join(" • ") : null

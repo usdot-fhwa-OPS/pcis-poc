@@ -3,16 +3,6 @@
 import { Badge } from "../ui/badge"
 import { CargoHolds, normalizeHolds } from "./cargo-availability"
 
-const HOLD_STYLES: Record<string, string> = {
-  customs: "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-100",
-  line: "border-blue-300 bg-blue-100 text-blue-900 hover:bg-blue-100",
-  "customs enforcement":
-    "border-red-300 bg-red-100 text-red-900 hover:bg-red-100",
-}
-
-const DEFAULT_HOLD_STYLE =
-  "border-rose-300 bg-rose-100 text-rose-900 hover:bg-rose-100"
-
 interface HoldsBadgesProps {
   holds?: CargoHolds | null
 }
@@ -24,9 +14,9 @@ export function HoldsBadges({ holds }: HoldsBadgesProps) {
     return (
       <Badge
         variant="outline"
-        className="border-emerald-200 bg-emerald-50 text-emerald-700"
+        className="border-emerald-200 rounded-full bg-emerald-50 text-emerald-700"
       >
-        Clear
+        Cleared
       </Badge>
     )
   }
@@ -37,9 +27,7 @@ export function HoldsBadges({ holds }: HoldsBadgesProps) {
         <Badge
           key={hold}
           variant="outline"
-          className={`capitalize ${
-            HOLD_STYLES[hold.toLowerCase()] ?? DEFAULT_HOLD_STYLE
-          }`}
+          className="border-slate-300 rounded-full bg-slate-100 text-slate-800"
         >
           {hold}
         </Badge>

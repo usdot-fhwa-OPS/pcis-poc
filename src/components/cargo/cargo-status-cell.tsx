@@ -29,12 +29,12 @@ const STATUS_STYLES: Record<
     dot: "bg-slate-500",
   },
   Discharged: {
-    badge: "border-amber-300 bg-amber-100 text-amber-900",
+    badge: "border-slate-300 bg-slate-100 text-slate-800",
     interactive: "hover:bg-amber-200",
-    dot: "bg-amber-500",
+    dot: "bg-slate-500",
   },
   Released: {
-    badge: "border-emerald-300 bg-emerald-100 text-emerald-900",
+    badge: "border-emerald-300 rounded-full bg-emerald-100 text-emerald-900",
     dot: "bg-emerald-600",
   },
 }
