@@ -452,7 +452,6 @@ export function TrackingResultView({ data, factor }: { data: TrackingResult; fac
               <Row label="Vessel">{unit.vessel ?? '—'}</Row>
               <Row label="Commodity">{unit.hazmatClass ? joinDot([unit.hazmatClass, unit.unNumber]) : 'Non-hazardous'}</Row>
               <Row label="Weight">{formatWeight(unit) ?? '—'}</Row>
-              {unit.equipmentType && <Row label="Equipment">{titleCase(unit.equipmentType)}</Row>}
               <Row label="BCO">{unit.bcoName ?? '—'}</Row>
               <Row label="Origin → Destination">{route(unit) ?? '—'}</Row>
             </dl>
