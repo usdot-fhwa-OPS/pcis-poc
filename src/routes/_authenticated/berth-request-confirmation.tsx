@@ -3,7 +3,7 @@ import { useContext, useState } from 'react';
 import { format } from 'date-fns';
 import { FileIcon, CheckCircle2Icon } from 'lucide-react';
 
-import { Button } from "../components/ui/button";
+import { Button } from "../../components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -11,13 +11,15 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from "../components/ui/dialog";
-import { BerthRequestFormData } from '../components/berth-requests/add-berth-request';
-import { BerthRequestDomain } from '../components/berth-requests/berth-request-domain';
-import { UserContext } from '../AppContext';
-import { saveBerthRequest } from '../components/berth-requests/berth-request-client';
+} from "../../components/ui/dialog";
+import { BerthRequestFormData } from '../../components/berth-requests/add-berth-request';
+import { BerthRequestDomain } from '../../components/berth-requests/berth-request-domain';
+import { UserContext } from '../../AppContext';
+import { saveBerthRequest } from '../../components/berth-requests/berth-request-client';
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/berth-request-confirmation')({
+export const Route = createFileRoute('/_authenticated/berth-request-confirmation')({
+  beforeLoad: requireRouteAccess('/berth-request-confirmation'),
   component: BerthRequestConfirmationComponent,
 })
 

@@ -9,12 +9,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { format } from "date-fns"
 import { cn } from "../../lib/utils"
-import { TransOpUpcomingBookings, TransOpOngoingBookings } from "../../routes/reservation.tsx";
+import { TransOpUpcomingBookings, TransOpOngoingBookings } from "../../routes/_authenticated/reservation.tsx";
 //Four Imports needed for Amplify Data Queries and CRUD methods
 
 import { TransOpDataTableMeta } from "./data-table.tsx";
 
-import { TransOperatorCompletedBookings } from "../../routes/reservation.tsx"
+import { TransOperatorCompletedBookings } from "../../routes/_authenticated/reservation.tsx"
 import { toast } from "sonner";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 import { ReservePickupDialog } from "../reservation-cargo/reserve-pickup-dialog.tsx";
