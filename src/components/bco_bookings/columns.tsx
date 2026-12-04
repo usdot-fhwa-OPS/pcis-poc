@@ -12,6 +12,8 @@ import { format } from "date-fns";
 import TransportationCoordinator from "./assign_transportation_operator.tsx";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 
+import { CargoStatusBadge } from "./cargo-status-badge.tsx";
+import { HoldsBadges } from "../cargo/holds-badges.tsx";
 
 
 export const columns = (): ColumnDef<any>[] => {
@@ -26,6 +28,16 @@ export const columns = (): ColumnDef<any>[] => {
       accessorKey: "transopName", 
       header: "Transportation Coordinator",
       cell: ({ row, table }) => <TransportationCoordinator row ={row} table={table} />
+    },
+    {
+      accessorKey: "containerStatus",
+      header: "Cargo Status",
+      cell: ({ row }) => <CargoStatusBadge status={row.original.containerStatus} />,
+    },
+    {
+      accessorKey: "holds",
+      header: "Holds",
+      cell: ({ row }) => <HoldsBadges holds={row.original.holds} />,
     },
     { accessorKey: "arrivalDate", header: "Estimated Day of Arrival" },
   ];
