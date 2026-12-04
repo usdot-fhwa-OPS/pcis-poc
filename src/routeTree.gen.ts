@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedVesselActivityRouteImport } from './routes/_authenticated/vessel-activity'
@@ -33,7 +34,9 @@ const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
+
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
+
   id: '/',
   path: '/',
   getParentRoute: () => AuthenticatedRoute,
@@ -217,6 +220,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
+    | '/track'
     | '/vessel-activity'
     | '/hazardous-cargo/$cargoUnitID'
   fileRoutesByTo: FileRoutesByTo
@@ -236,6 +240,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
+    | '/track'
     | '/vessel-activity'
     | '/'
     | '/hazardous-cargo/$cargoUnitID'
