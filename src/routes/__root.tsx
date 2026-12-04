@@ -1,4 +1,4 @@
-import { createRootRoute, Link, Outlet } from '@tanstack/react-router'
+import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router'
 import '../App.css';
 import { useAuthenticator } from '@aws-amplify/ui-react';
 import { fetchUserAttributes } from 'aws-amplify/auth';
@@ -10,6 +10,12 @@ import '../index.css';
 import { Toaster } from 'sonner';
 import { UserContext } from '../AppContext';
 import { Selfhelp } from '../components/self-help/self-help';
+import Auth from '../components/authenticator/authenticator';
+
+// Routes guests can open without signing in. They render without the sidebar, header or Authenticator.
+const PUBLIC_PATHS = ['/track'];
+const isPublicPath = (pathname: string) =>
+  PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 export interface UserAttributes {
   given_name?: string;
@@ -31,6 +37,18 @@ export const Route = createRootRoute({
 })
 
 function RootComponent() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  if (isPublicPath(pathname)) {
+    return <Outlet />
+  }
+  return (
+    <Auth>
+      <AuthenticatedLayout />
+    </Auth>
+  )
+}
+
+function AuthenticatedLayout() {
   const { user } = useAuthenticator()
   const [userAttributes, setUserAttributes] = useState<{ fullName: string; role: string, email:string|undefined }>({ fullName: "", role: "" , email:""})
 

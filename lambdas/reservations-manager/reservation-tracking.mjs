@@ -83,6 +83,7 @@ const UNCONFIRMED_STATUSES = new Set(["REQUESTED", "DENIED"]);
 
 // The confirmed window, once the terminal has confirmed the visit: also while it is in progress, late, changed,
 // cancelled or finished, so the guest still sees when it was booked for. confirmedAt is set by I-4's confirm.
+// A visit cancelled while still REQUESTED was never confirmed, so it has no window.
 export function confirmedWindow(reservation) {
   const wasConfirmed = Boolean(reservation.confirmedAt) || reservation.status === "CONFIRMED";
   if (!wasConfirmed || UNCONFIRMED_STATUSES.has(reservation.status) || !reservation.startAt || !reservation.endAt) return null;
@@ -91,15 +92,19 @@ export function confirmedWindow(reservation) {
 
 // The cargo units whose own ID, booking number or BL equals the factor the guest entered, in move order, so the
 // page can show the unit they asked about. Returns IDs only; the factor values themselves never leave this route.
-export function matchedCargoUnitIDs(sortedMoves, cargoUnits, factor) {
-  const ids = sortedMoves
+export function findMatchedCargoUnitIDs(moves, cargoUnits, factor) {
+  const ids = sortMoves(moves)
     .filter((m) => moveFactors(m).includes(factor) || cargoUnitFactors(cargoUnits.get(m.cargoUnitID)).includes(factor))
     .map((m) => m.cargoUnitID);
   return [...new Set(ids)];
 }
 
-export function toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, factor }) {
-  const sortedMoves = [...moves].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+function sortMoves(moves) {
+  return [...moves].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+}
+
+export function toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, matchedCargoUnitIDs = [] }) {
+  const sortedMoves = sortMoves(moves);
   const history = [...events]
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
     .map((e) => {
@@ -131,7 +136,9 @@ export function toTrackingView({ reservation, moves, cargoUnits, events, termina
     driver: { name: orNull(reservation.requestingUserName) },
     equipment: [...new Set(sortedMoves.map((m) => m.equipmentType).filter(Boolean))],
     cargoUnits: sortedMoves.map((m) => toCargoUnitView(m, cargoUnits.get(m.cargoUnitID))),
-    matchedCargoUnitIDs: matchedCargoUnitIDs(sortedMoves, cargoUnits, factor),
+    // Which of those units the guest's factor (cargo unit ID, BL or booking number) matched, so the page
+    // can show that unit without the BL or booking number itself ever leaving this route.
+    matchedCargoUnitIDs,
     history,
   };
 }
@@ -208,17 +215,15 @@ export function createReservationTrackingRoutes({ db, response, lookupUser = cog
       for (const reservation of reservations) {
         const moves = await byReservation(RESERVATION_MOVES_TABLE, RESERVATION_MOVES_GSI, reservation.reservationId);
         const cargoUnits = await loadCargoUnits(moves);
-        const matches =
-          moves.some((m) => moveFactors(m).includes(factor)) ||
-          [...cargoUnits.values()].some((u) => cargoUnitFactors(u).includes(factor));
-        if (!matches) continue;
+        const matchedCargoUnitIDs = findMatchedCargoUnitIDs(moves, cargoUnits, factor);
+        if (matchedCargoUnitIDs.length === 0) continue;
 
         const [events, terminalConfig] = await Promise.all([
           byReservation(RESERVATION_EVENTS_TABLE, RESERVATION_EVENTS_GSI, reservation.reservationId),
           reservation.terminalId ? getItem(BERTH_CONFIG_TABLE, { terminalId: reservation.terminalId }) : undefined,
         ]);
         const actors = await loadActors(events);
-        return response(200, toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, factor }));
+        return response(200, toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, matchedCargoUnitIDs }));
       }
       return response(404, NOT_FOUND);
     } catch (err) {
