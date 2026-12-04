@@ -103,17 +103,22 @@ describe("POST /public/track", () => {
         { type: "CREATED", status: "REQUESTED", at: "2026-11-19T15:00:00.000Z", actor: { name: "Robert Brown", role: "Trucking Operator" } },
         { type: "MODIFIED", status: "CONFIRMED", at: "2026-11-19T16:00:00.000Z", actor: { name: "Carlos Martinez", role: "Terminal Operator" } },
       ],
+      matchedCargoUnitIDs: ["HLCU-1"],
     });
   });
 
   test("a bill of lading number works as the factor, ignoring case and spaces", async () => {
     const res = await track(fakeDb(), { code: " pcis-ab12-cd34 ", factor: " bl-888 " });
     assert.equal(res.statusCode, 200);
+    // Names the unit the BL belongs to, without echoing the BL number.
+    assert.deepEqual(res.body.matchedCargoUnitIDs, ["MSCU-2"]);
+    assert.ok(!JSON.stringify(res.body).includes("BL-"));
   });
 
   test("an export booking number on a move works as the factor", async () => {
     const res = await track(fakeDb(), { code: "PCIS-AB12-CD34", factor: "bkg-5501" });
     assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.matchedCargoUnitIDs, ["MSCU-2"]);
   });
 
   test("wrong code, wrong factor, both, or missing input give an identical not-found", async () => {
@@ -149,6 +154,19 @@ describe("POST /public/track", () => {
     assert.equal(res.body.requestedStartAt, "2026-11-20T13:00:00.000Z");
     assert.equal(res.body.modifiedByTerminal, false);
     assert.equal(res.body.twicEscortRequired, null);
+  });
+
+  test("the confirmed window stays visible after confirmation, and is hidden before it or when denied", async () => {
+    const window = { start: RESERVATION.startAt, end: RESERVATION.endAt };
+    const expected = {
+      REQUESTED: null, DENIED: null,
+      CONFIRMED: window, IN_PROGRESS: window, LATE: window, COMPLETED: window,
+      NO_SHOW: window, CANCELLED: window, CHANGE_REQUESTED: window,
+    };
+    for (const [status, want] of Object.entries(expected)) {
+      const res = await track(fakeDb({ reservations: [{ ...RESERVATION, status }] }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
+      assert.deepEqual(res.body.window, want, status);
+    }
   });
 
   test("a terminal with no BerthConfig record returns null name and address", async () => {

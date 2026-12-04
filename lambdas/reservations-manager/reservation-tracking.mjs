@@ -28,6 +28,8 @@ const CODE_PATTERN = /^PCIS-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const EMAIL_PATTERN = /^[^\s"\\]+@[^\s"\\]+$/;
 const MAX_FACTOR_LENGTH = 100;
 
+const UNSCHEDULED_STATUSES = new Set(["REQUESTED", "DENIED"]);
+
 export const NOT_FOUND = { message: "We couldn't find a reservation matching those details." };
 
 export function normalize(value) {
@@ -77,7 +79,7 @@ export function toCargoUnitView(move, unit = {}) {
   };
 }
 
-export function toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors }) {
+export function toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, matchedCargoUnitIDs = [] }) {
   const sortedMoves = [...moves].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
   const history = [...events]
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
@@ -101,13 +103,19 @@ export function toTrackingView({ reservation, moves, cargoUnits, events, termina
       name: terminalConfig?.terminalName || null,
       address: terminalConfig?.address || null,
     },
-    window: reservation.status === "CONFIRMED" ? { start: reservation.startAt, end: reservation.endAt } : null,
+    window:
+      reservation.status && !UNSCHEDULED_STATUSES.has(reservation.status) && reservation.startAt
+        ? { start: reservation.startAt, end: reservation.endAt }
+        : null,
     requestedStartAt: orNull(reservation.preferredStartAt),
     twicEscortRequired: typeof reservation.twicEscortRequired === "boolean" ? reservation.twicEscortRequired : null,
     // The TC who requested the visit drives it (I-3).
     driver: { name: orNull(reservation.requestingUserName) },
     equipment: [...new Set(sortedMoves.map((m) => m.equipmentType).filter(Boolean))],
     cargoUnits: sortedMoves.map((m) => toCargoUnitView(m, cargoUnits.get(m.cargoUnitID))),
+    // Which of those units the guest's factor (cargo unit ID, BL or booking number) matched, so the page
+    // can show that unit without the BL or booking number itself ever leaving this route.
+    matchedCargoUnitIDs,
     history,
   };
 }
@@ -184,17 +192,21 @@ export function createReservationTrackingRoutes({ db, response, lookupUser = cog
       for (const reservation of reservations) {
         const moves = await byReservation(RESERVATION_MOVES_TABLE, RESERVATION_MOVES_GSI, reservation.reservationId);
         const cargoUnits = await loadCargoUnits(moves);
-        const matches =
-          moves.some((m) => moveFactors(m).includes(factor)) ||
-          [...cargoUnits.values()].some((u) => cargoUnitFactors(u).includes(factor));
-        if (!matches) continue;
+        const matchedCargoUnitIDs = [
+          ...new Set(
+            moves
+              .filter((m) => moveFactors(m).includes(factor) || cargoUnitFactors(cargoUnits.get(m.cargoUnitID)).includes(factor))
+              .map((m) => m.cargoUnitID)
+          ),
+        ];
+        if (matchedCargoUnitIDs.length === 0) continue;
 
         const [events, terminalConfig] = await Promise.all([
           byReservation(RESERVATION_EVENTS_TABLE, RESERVATION_EVENTS_GSI, reservation.reservationId),
           reservation.terminalId ? getItem(BERTH_CONFIG_TABLE, { terminalId: reservation.terminalId }) : undefined,
         ]);
         const actors = await loadActors(events);
-        return response(200, toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors }));
+        return response(200, toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, matchedCargoUnitIDs }));
       }
       return response(404, NOT_FOUND);
     } catch (err) {

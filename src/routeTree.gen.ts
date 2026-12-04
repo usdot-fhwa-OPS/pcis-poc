@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as VesselActivityRouteImport } from './routes/vessel-activity'
+import { Route as TrackRouteImport } from './routes/track'
 import { Route as ReservationRouteImport } from './routes/reservation'
 import { Route as OperatorsRouteImport } from './routes/operators'
 import { Route as NotificationsRouteImport } from './routes/notifications'
@@ -31,6 +32,11 @@ import { Route as HazardousCargoCargoUnitIDRouteImport } from './routes/hazardou
 const VesselActivityRoute = VesselActivityRouteImport.update({
   id: '/vessel-activity',
   path: '/vessel-activity',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrackRoute = TrackRouteImport.update({
+  id: '/track',
+  path: '/track',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReservationRoute = ReservationRouteImport.update({
@@ -139,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof NotificationsRoute
   '/operators': typeof OperatorsRoute
   '/reservation': typeof ReservationRoute
+  '/track': typeof TrackRoute
   '/vessel-activity': typeof VesselActivityRoute
   '/hazardous-cargo/$cargoUnitID': typeof HazardousCargoCargoUnitIDRoute
 }
@@ -159,6 +166,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof NotificationsRoute
   '/operators': typeof OperatorsRoute
   '/reservation': typeof ReservationRoute
+  '/track': typeof TrackRoute
   '/vessel-activity': typeof VesselActivityRoute
   '/hazardous-cargo/$cargoUnitID': typeof HazardousCargoCargoUnitIDRoute
 }
@@ -180,6 +188,7 @@ export interface FileRoutesById {
   '/notifications': typeof NotificationsRoute
   '/operators': typeof OperatorsRoute
   '/reservation': typeof ReservationRoute
+  '/track': typeof TrackRoute
   '/vessel-activity': typeof VesselActivityRoute
   '/hazardous-cargo/$cargoUnitID': typeof HazardousCargoCargoUnitIDRoute
 }
@@ -202,6 +211,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
+    | '/track'
     | '/vessel-activity'
     | '/hazardous-cargo/$cargoUnitID'
   fileRoutesByTo: FileRoutesByTo
@@ -222,6 +232,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
+    | '/track'
     | '/vessel-activity'
     | '/hazardous-cargo/$cargoUnitID'
   id:
@@ -242,6 +253,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
+    | '/track'
     | '/vessel-activity'
     | '/hazardous-cargo/$cargoUnitID'
   fileRoutesById: FileRoutesById
@@ -263,6 +275,7 @@ export interface RootRouteChildren {
   NotificationsRoute: typeof NotificationsRoute
   OperatorsRoute: typeof OperatorsRoute
   ReservationRoute: typeof ReservationRoute
+  TrackRoute: typeof TrackRoute
   VesselActivityRoute: typeof VesselActivityRoute
 }
 
@@ -273,6 +286,13 @@ declare module '@tanstack/react-router' {
       path: '/vessel-activity'
       fullPath: '/vessel-activity'
       preLoaderRoute: typeof VesselActivityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/track': {
+      id: '/track'
+      path: '/track'
+      fullPath: '/track'
+      preLoaderRoute: typeof TrackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reservation': {
@@ -426,6 +446,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotificationsRoute: NotificationsRoute,
   OperatorsRoute: OperatorsRoute,
   ReservationRoute: ReservationRoute,
+  TrackRoute: TrackRoute,
   VesselActivityRoute: VesselActivityRoute,
 }
 export const routeTree = rootRouteImport
