@@ -793,11 +793,27 @@ async function listCargoUnits(event, cognitoGroups, userAttributes) {
 }
 
 
+// The BCO → TC assignment is tracked in its own field, assignmentStatus (UNASSIGNED → PENDING → ACCEPTED; a decline
+// goes back to UNASSIGNED). Today's screens still assign, accept and decline by writing these old reservationStatus
+// values, so the server derives assignmentStatus from them. Visit statuses (Pending Pick Up and so on) leave it as is:
+// the unit stays ACCEPTED for the whole visit, and the visit itself lives in the Reservations tables.
+export const ASSIGNMENT_STATUS_BY_LEGACY_STATUS = {
+  unassigned: "UNASSIGNED",
+  "Pending Transportation Coordinator Approval": "PENDING",
+  "Pending Reservation": "ACCEPTED",
+};
+
+// Only the server sets assignmentStatus; a value sent by the client is dropped.
+export function withAssignmentStatus({ assignmentStatus: _fromClient, ...record }) {
+  const assignmentStatus = ASSIGNMENT_STATUS_BY_LEGACY_STATUS[record.reservationStatus];
+  return assignmentStatus ? { ...record, assignmentStatus } : record;
+}
+
 async function saveCargoUnit(event) {
   const body = event.body
   if (!body) return response(400, { message: "Cargo Unit is required" });
   const nowIso = new Date().toISOString();
-  let record = JSON.parse(body);
+  let record = withAssignmentStatus(JSON.parse(body));
 
   const existingRec = await dynamo.send(
     new GetCommand({

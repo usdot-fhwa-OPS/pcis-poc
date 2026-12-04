@@ -370,6 +370,7 @@ async function approve(event) {
               "isTransportationNotify": "FALSE",
               "origin": existingHazardousCargo.origin,
               "reservationStatus": 'unassigned',
+              "assignmentStatus": "UNASSIGNED",
               "updatedAt": nowIso,
               "vesselID": existingHazardousCargo.vesselId,
               "documentsChecked": "TRUE",

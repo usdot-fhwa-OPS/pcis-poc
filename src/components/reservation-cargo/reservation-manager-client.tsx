@@ -251,7 +251,6 @@ export type EquipmentTypeOption = {
     equipmentType: string,
     label: string,
     defaultDurationMins: number,
-    gangsRequired: number
 }
 
 export type ReservationRequestInput = {

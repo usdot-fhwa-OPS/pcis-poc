@@ -33,6 +33,10 @@ class FakeDb {
       const item = this.tables[input.TableName].get(this.key(input.TableName, input.Key));
       return { Item: item && structuredClone(item) };
     }
+    if (name === "QueryCommand" && input.IndexName === "GSI_cargoUnitID") {
+      const c = input.ExpressionAttributeValues[":c"];
+      return { Items: [...this.tables.ReservationMoves.values()].filter((m) => m.cargoUnitID === c) };
+    }
     if (name === "QueryCommand") {
       const t = input.ExpressionAttributeValues[":t"];
       const p = input.ExpressionAttributeValues[":p"];
@@ -70,14 +74,14 @@ function setup({ claims = TC } = {}) {
   const db = new FakeDb();
   db.put("CargoUnits", {
     cargoUnitID: "HLCU-1", terminalID: "NNMT", transopEmail: "TC@example.com", bcoEmail: "bco@example.com",
-    reservationStatus: ACCEPTED_STATUS, containerStatus: "On-Dock", holds: {},
+    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
   });
   db.put("CargoUnits", {
     cargoUnitID: "HLCU-2", terminalID: "NNMT", transopEmail: "tc@example.com", bcoEmail: "bco@example.com",
-    reservationStatus: ACCEPTED_STATUS, containerStatus: "On-Dock", holds: {},
+    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
   });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#FORKLIFT", record: { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, gangsRequired: 1, active: true } });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#HEAVY_LIFT_CRANE", record: { equipmentType: "HEAVY_LIFT_CRANE", label: "Heavy-Lift Crane", defaultDurationMins: 180, gangsRequired: 1, active: true } });
+  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#FORKLIFT", record: { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, active: true } });
+  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#HEAVY_LIFT_CRANE", record: { equipmentType: "HEAVY_LIFT_CRANE", label: "Heavy-Lift Crane", defaultDurationMins: 180, active: true } });
   db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#CRANE", record: { equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: false } });
   db.put("TerminalResources", { terminalId: "NNMT", sk: "GANG#1", record: { name: "Gang A" } });
   const verify = async (token) => {
@@ -202,6 +206,10 @@ describe("createReservationRequest", () => {
       [{ holds: { customs: true } }, 422],
       [{ terminalID: undefined }, 422],
       [{ reservationStatus: LEGACY_REQUESTED_STATUS }, 409],
+      [{ reservationStatus: "Pending Pick Up" }, 409],
+      [{ reservationStatus: "Picked Up" }, 409],
+      [{ assignmentStatus: "PENDING" }, 409],
+      [{ assignmentStatus: undefined }, 409],
     ];
     for (const [patch, status] of cases) {
       const c = setup();
@@ -217,6 +225,33 @@ describe("createReservationRequest", () => {
       { cargoUnitID: "HLCU-2", equipmentType: "FORKLIFT" },
     ] })));
     assert.equal(res.statusCode, 400);
+  });
+
+  // A visit in the new tables that still holds the unit blocks a second request; a finished one that freed it doesn't.
+  for (const [status, expected] of [
+    ["REQUESTED", 409], ["CONFIRMED", 409], ["IN_PROGRESS", 409], ["LATE", 409], ["CHANGE_REQUESTED", 409], ["COMPLETED", 409],
+    ["DENIED", 201], ["CANCELLED", 201], ["NO_SHOW", 201],
+  ]) {
+    test(`a unit whose earlier visit is ${status} ${expected === 409 ? "can't" : "can"} be requested again`, async () => {
+      const c = setup();
+      c.db.put("Reservations", { reservationId: "OLD", confirmationCode: "PCIS-OLD1-OLD1", status });
+      c.db.put("ReservationMoves", { moveId: "M-OLD", reservationId: "OLD", cargoUnitID: "HLCU-1" });
+      const res = await c.routes.createReservationRequest(createEvent(validBody()));
+      assert.equal(res.statusCode, expected, JSON.stringify(res.body));
+      if (expected === 409) {
+        assert.match(res.body.message, /PCIS-OLD1-OLD1/);
+        assert.equal(c.db.transactions.length, 0);
+      }
+    });
+  }
+
+  test("the CargoUnits write is conditioned on the accepted assignment and no old-model visit", async () => {
+    await ctx.routes.createReservationRequest(createEvent(validBody()));
+    const update = ctx.db.transactions[0].find((op) => op.Update).Update;
+    assert.match(update.ConditionExpression, /assignmentStatus = :accepted/);
+    assert.equal(update.ExpressionAttributeValues[":accepted"], "ACCEPTED");
+    assert.match(update.ConditionExpression, /NOT \(reservationStatus IN/);
+    assert.equal(update.ExpressionAttributeValues[":v1"], "Pending Pick Up");
   });
 
   test("returns 409 when the unit changes between the check and the write", async () => {

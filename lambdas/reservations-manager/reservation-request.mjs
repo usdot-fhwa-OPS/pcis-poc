@@ -17,6 +17,7 @@ export const RESERVATION_EVENTS_TABLE = process.env.RESERVATION_EVENTS_TABLE || 
 export const RESERVATION_MOVES_TABLE = process.env.RESERVATION_MOVES || "ReservationMoves";
 export const CARGO_UNITS_TABLE = process.env.CARGO_UNITS_TABLE || "CargoUnits";
 export const TERMINAL_RESOURCES_TABLE = process.env.TERMINAL_RESOURCES_TABLE || "TerminalResources";
+export const RESERVATION_MOVES_CARGO_GSI = process.env.RESERVATION_MOVES_CARGO_GSI || "GSI_cargoUnitID";
 
 const USER_POOL_ID = process.env.USER_POOL_ID || "us-east-1_ODcx7VXFP";
 const USER_POOL_CLIENT_IDS = (
@@ -32,9 +33,27 @@ const TERMINAL_TIME_ZONE = process.env.TERMINAL_TIME_ZONE || "America/New_York";
 // Roles that act as a Transportation Coordinator (the "custom:role" values in Cognito).
 export const TC_ROLES = ["Trucking Operator", "Rail Operator", "Third Party Logistics Provider"];
 
-// Old CargoUnits.reservationStatus values (bridge until I-4 and I-10 move the screens to the new tables).
+// The TC has accepted the BCO's assignment (CargoUnits.assignmentStatus), so the unit can be requested.
+export const ASSIGNMENT_ACCEPTED = "ACCEPTED";
+
+// Reservation statuses that hold a cargo unit: while one of its visits is in one of these, the unit can't be
+// requested again. COMPLETED holds it for good (picked up). DENIED, CANCELLED and NO_SHOW free it for a new request.
+// CHANGE_REQUESTED is held here; once I-8 lets the TO set it as a final outcome, that case frees the unit too.
+export const HOLDING_RESERVATION_STATUSES = new Set([
+  "REQUESTED",
+  "CONFIRMED",
+  "IN_PROGRESS",
+  "LATE",
+  "CHANGE_REQUESTED",
+  "COMPLETED",
+]);
+
+// Old CargoUnits.reservationStatus values (bridge until I-8 and I-10 move the screens to the new tables).
 export const ACCEPTED_STATUS = "Pending Reservation";
 export const LEGACY_REQUESTED_STATUS = "Pending Reservation Approval";
+// Old-model visits. Units reserved before I-3 have no Reservations row until I-11 migrates them, so their old status
+// is what blocks a second request. Remove with the bridge.
+export const LEGACY_VISIT_STATUSES = [LEGACY_REQUESTED_STATUS, "Pending Pick Up", "Late for Pick Up", "Picked Up"];
 
 const MAX_MOVES = 10;
 // Allow a little clock skew between the browser and the server.
@@ -133,7 +152,6 @@ export function toEquipmentOption(record) {
     equipmentType: record.equipmentType,
     label: record.label || record.equipmentType,
     defaultDurationMins: Number(record.defaultDurationMins),
-    gangsRequired: Number(record.gangsRequired ?? 0),
   };
 }
 
@@ -151,6 +169,31 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
   async function getCargoUnit(cargoUnitID) {
     const result = await db.send(new GetCommand({ TableName: CARGO_UNITS_TABLE, Key: { cargoUnitID } }));
     return result.Item;
+  }
+
+  // The first reservation on this cargo unit that still holds it (see HOLDING_RESERVATION_STATUSES), or null.
+  async function findHoldingReservation(cargoUnitID) {
+    const reservationIds = new Set();
+    let ExclusiveStartKey;
+    do {
+      const page = await db.send(
+        new QueryCommand({
+          TableName: RESERVATION_MOVES_TABLE,
+          IndexName: RESERVATION_MOVES_CARGO_GSI,
+          KeyConditionExpression: "cargoUnitID = :c",
+          ExpressionAttributeValues: { ":c": cargoUnitID },
+          ExclusiveStartKey,
+        })
+      );
+      for (const move of page.Items || []) if (move.reservationId) reservationIds.add(move.reservationId);
+      ExclusiveStartKey = page.LastEvaluatedKey;
+    } while (ExclusiveStartKey);
+
+    for (const reservationId of reservationIds) {
+      const { Item } = await db.send(new GetCommand({ TableName: RESERVATIONS_TABLE, Key: { reservationId } }));
+      if (Item && HOLDING_RESERVATION_STATUSES.has(Item.status)) return Item;
+    }
+    return null;
   }
 
   async function getEquipmentType(terminalId, equipmentType) {
@@ -265,12 +308,22 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
         if (!sameEmail(unit.transopEmail, user.email)) {
           throw new HttpError(403, `Cargo unit ${id} isn't assigned to you.`);
         }
-        if (unit.reservationStatus !== ACCEPTED_STATUS) {
-          throw new HttpError(409, `Cargo unit ${id} can't be reserved (status: ${unit.reservationStatus || "none"}).`);
+        if (unit.assignmentStatus !== ASSIGNMENT_ACCEPTED) {
+          throw new HttpError(409, `Cargo unit ${id} can't be reserved until you accept its assignment.`);
+        }
+        if (LEGACY_VISIT_STATUSES.includes(unit.reservationStatus)) {
+          throw new HttpError(409, `Cargo unit ${id} already has a reservation (status: ${unit.reservationStatus}).`);
         }
         if (!isReleased(unit)) throw new HttpError(422, `Cargo unit ${id} is still on the ship.`);
         if (hasActiveHolds(unit.holds)) throw new HttpError(422, `Cargo unit ${id} has a hold.`);
         if (!unit.terminalID) throw new HttpError(422, `Cargo unit ${id} has no terminal.`);
+      });
+
+      const holding = await Promise.all(ids.map(findHoldingReservation));
+      holding.forEach((reservation, i) => {
+        if (reservation) {
+          throw new HttpError(409, `Cargo unit ${ids[i]} already has a reservation (${reservation.confirmationCode}).`);
+        }
       });
 
       const terminalId = units[0].terminalID;
@@ -364,11 +417,14 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
             "SET reservationStatus = :requested, reservationDate = :d, reservationTime = :t, " +
             "reservationId = :rid, isTerminalNotify = :yes, isBCONotify = :yes, " +
             "isTransportationNotify = :no, updatedAt = :now",
-          ConditionExpression: "reservationStatus = :accepted AND transopEmail = :tc",
+          // Two requests for the same unit at once: the first sets LEGACY_REQUESTED_STATUS, so the second fails here.
+          ConditionExpression:
+            "assignmentStatus = :accepted AND transopEmail = :tc AND NOT (reservationStatus IN (:v0, :v1, :v2, :v3))",
           ExpressionAttributeValues: {
             ":requested": LEGACY_REQUESTED_STATUS,
-            ":accepted": ACCEPTED_STATUS,
+            ":accepted": ASSIGNMENT_ACCEPTED,
             ":tc": unit.transopEmail,
+            ...Object.fromEntries(LEGACY_VISIT_STATUSES.map((status, i) => [`:v${i}`, status])),
             ":d": reservationDate,
             ":t": reservationTime,
             ":rid": reservationId,
