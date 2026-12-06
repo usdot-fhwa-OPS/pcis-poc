@@ -1,6 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { requireRouteAccess } from "../../lib/auth";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "../../components/ui/tabs";
+import { HoursTab } from "../../components/capacity/hours-tab";
+import { EquipmentTab } from "../../components/capacity/equipment-tab";
+import { GangsTab } from "../../components/capacity/gangs-tab";
+import { OutagesTab } from "../../components/capacity/outages-tab";
+import { Button } from "../../components/ui/button";
+import { Select, SelectValue, SelectTrigger, SelectItem } from "../../components/ui/select";
 
 export const Route = createFileRoute('/_authenticated/capacity')({
   beforeLoad: requireRouteAccess('/capacity'),
