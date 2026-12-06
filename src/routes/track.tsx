@@ -1,16 +1,14 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { ArrowLeft, Loader2, Search } from 'lucide-react'
-import { Input } from '../../components/ui/input'
-import { Label } from '../../components/ui/label'
-import { trackReservation, TrackingNotFoundError, type TrackingResult } from '../../components/public-tracking/tracking-client'
-import { TrackingResultView } from '../../components/public-tracking/tracking-view'
-import { requireRouteAccess } from '../../lib/auth'
+import { Input } from '../components/ui/input'
+import { Label } from '../components/ui/label'
+import { trackReservation, TrackingNotFoundError, type TrackingResult } from '../components/public-tracking/tracking-client'
+import { TrackingResultView } from '../components/public-tracking/tracking-view'
 
-export const Route = createFileRoute('/_authenticated/track')({
+export const Route = createFileRoute('/track')({
   validateSearch: (search: Record<string, unknown>): { code?: string } =>
         typeof search.code === 'string' && search.code.trim() ? { code: search.code.trim() } : {},
-  beforeLoad: requireRouteAccess('/track'),
   component: TrackPage,
 })
 

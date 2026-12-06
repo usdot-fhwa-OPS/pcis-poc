@@ -9,10 +9,10 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedVesselActivityRouteImport } from './routes/_authenticated/vessel-activity'
+import { Route as AuthenticatedTrackRouteImport } from './routes/track'
 import { Route as AuthenticatedReservationRouteImport } from './routes/_authenticated/reservation'
 import { Route as AuthenticatedOperatorsRouteImport } from './routes/_authenticated/operators'
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
@@ -34,9 +34,7 @@ const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
-
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
-
   id: '/',
   path: '/',
   getParentRoute: () => AuthenticatedRoute,
@@ -47,6 +45,11 @@ const AuthenticatedVesselActivityRoute =
     path: '/vessel-activity',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedTrackRoute = AuthenticatedTrackRouteImport.update({
+  id: '/track',
+  path: '/track',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedReservationRoute =
   AuthenticatedReservationRouteImport.update({
     id: '/reservation',
@@ -156,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/operators': typeof AuthenticatedOperatorsRoute
   '/reservation': typeof AuthenticatedReservationRoute
+  '/track': typeof AuthenticatedTrackRoute
   '/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
 }
@@ -175,6 +179,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/operators': typeof AuthenticatedOperatorsRoute
   '/reservation': typeof AuthenticatedReservationRoute
+  '/track': typeof AuthenticatedTrackRoute
   '/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/': typeof AuthenticatedIndexRoute
   '/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
@@ -197,6 +202,7 @@ export interface FileRoutesById {
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/operators': typeof AuthenticatedOperatorsRoute
   '/_authenticated/reservation': typeof AuthenticatedReservationRoute
+  '/_authenticated/track': typeof AuthenticatedTrackRoute
   '/_authenticated/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
@@ -262,6 +268,7 @@ export interface FileRouteTypes {
     | '/_authenticated/notifications'
     | '/_authenticated/operators'
     | '/_authenticated/reservation'
+    | '/_authenticated/track'
     | '/_authenticated/vessel-activity'
     | '/_authenticated/'
     | '/_authenticated/hazardous-cargo/$cargoUnitID'
@@ -292,6 +299,13 @@ declare module '@tanstack/react-router' {
       path: '/vessel-activity'
       fullPath: '/vessel-activity'
       preLoaderRoute: typeof AuthenticatedVesselActivityRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/track': {
+      id: '/_authenticated/track'
+      path: '/track'
+      fullPath: '/track'
+      preLoaderRoute: typeof AuthenticatedTrackRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/reservation': {
@@ -440,6 +454,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedOperatorsRoute: typeof AuthenticatedOperatorsRoute
   AuthenticatedReservationRoute: typeof AuthenticatedReservationRoute
+  AuthenticatedTrackRoute: typeof AuthenticatedTrackRoute
   AuthenticatedVesselActivityRoute: typeof AuthenticatedVesselActivityRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
@@ -463,6 +478,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedOperatorsRoute: AuthenticatedOperatorsRoute,
   AuthenticatedReservationRoute: AuthenticatedReservationRoute,
+  AuthenticatedTrackRoute: AuthenticatedTrackRoute,
   AuthenticatedVesselActivityRoute: AuthenticatedVesselActivityRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
 }

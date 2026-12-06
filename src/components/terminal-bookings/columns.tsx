@@ -5,7 +5,6 @@ import { Flag, ShieldHalf } from "lucide-react";
 import {TerminalOperatorDataTableMeta} from './data-table.tsx'
 
 import { TermOperatorCompletedBookings } from "../../routes/_authenticated/reservation.tsx"
-import { ApproveReservation } from "../reservations/approve-reservation.tsx";
 
 import { Badge } from "../ui/badge.tsx";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";

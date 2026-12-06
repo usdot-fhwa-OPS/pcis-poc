@@ -7,7 +7,8 @@ import { EquipmentTab } from "../../components/capacity/equipment-tab";
 import { GangsTab } from "../../components/capacity/gangs-tab";
 import { OutagesTab } from "../../components/capacity/outages-tab";
 import { Button } from "../../components/ui/button";
-import { Select, SelectValue, SelectTrigger, SelectItem } from "../../components/ui/select";
+import { Select, SelectValue, SelectTrigger, SelectItem, SelectContent } from "../../components/ui/select";
+import { useCapacityData } from "../../components/capacity/use-capacity-data";
 
 export const Route = createFileRoute('/_authenticated/capacity')({
   beforeLoad: requireRouteAccess('/capacity'),
