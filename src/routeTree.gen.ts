@@ -9,10 +9,10 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TrackRouteImport } from './routes/track'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedVesselActivityRouteImport } from './routes/_authenticated/vessel-activity'
-import { Route as AuthenticatedTrackRouteImport } from './routes/track'
 import { Route as AuthenticatedReservationRouteImport } from './routes/_authenticated/reservation'
 import { Route as AuthenticatedOperatorsRouteImport } from './routes/_authenticated/operators'
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
@@ -30,6 +30,11 @@ import { Route as AuthenticatedBerthManagerRouteImport } from './routes/_authent
 import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
 import { Route as AuthenticatedHazardousCargoCargoUnitIDRouteImport } from './routes/_authenticated/hazardous-cargo.$cargoUnitID'
 
+const TrackRoute = TrackRouteImport.update({
+  id: '/track',
+  path: '/track',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
@@ -45,11 +50,6 @@ const AuthenticatedVesselActivityRoute =
     path: '/vessel-activity',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const AuthenticatedTrackRoute = AuthenticatedTrackRouteImport.update({
-  id: '/track',
-  path: '/track',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedReservationRoute =
   AuthenticatedReservationRouteImport.update({
     id: '/reservation',
@@ -144,6 +144,7 @@ const AuthenticatedHazardousCargoCargoUnitIDRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
+  '/track': typeof TrackRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
   '/berth-manager': typeof AuthenticatedBerthManagerRoute
   '/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
@@ -159,11 +160,11 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/operators': typeof AuthenticatedOperatorsRoute
   '/reservation': typeof AuthenticatedReservationRoute
-  '/track': typeof AuthenticatedTrackRoute
   '/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
 }
 export interface FileRoutesByTo {
+  '/track': typeof TrackRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
   '/berth-manager': typeof AuthenticatedBerthManagerRoute
   '/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
@@ -179,7 +180,6 @@ export interface FileRoutesByTo {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/operators': typeof AuthenticatedOperatorsRoute
   '/reservation': typeof AuthenticatedReservationRoute
-  '/track': typeof AuthenticatedTrackRoute
   '/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/': typeof AuthenticatedIndexRoute
   '/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
@@ -187,6 +187,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/track': typeof TrackRoute
   '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
   '/_authenticated/berth-manager': typeof AuthenticatedBerthManagerRoute
   '/_authenticated/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
@@ -202,7 +203,6 @@ export interface FileRoutesById {
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/operators': typeof AuthenticatedOperatorsRoute
   '/_authenticated/reservation': typeof AuthenticatedReservationRoute
-  '/_authenticated/track': typeof AuthenticatedTrackRoute
   '/_authenticated/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
@@ -211,6 +211,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/track'
     | '/analytics'
     | '/berth-manager'
     | '/berth-request-add'
@@ -226,11 +227,11 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
-    | '/track'
     | '/vessel-activity'
     | '/hazardous-cargo/$cargoUnitID'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/track'
     | '/analytics'
     | '/berth-manager'
     | '/berth-request-add'
@@ -246,13 +247,13 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
-    | '/track'
     | '/vessel-activity'
     | '/'
     | '/hazardous-cargo/$cargoUnitID'
   id:
     | '__root__'
     | '/_authenticated'
+    | '/track'
     | '/_authenticated/analytics'
     | '/_authenticated/berth-manager'
     | '/_authenticated/berth-request-add'
@@ -268,7 +269,6 @@ export interface FileRouteTypes {
     | '/_authenticated/notifications'
     | '/_authenticated/operators'
     | '/_authenticated/reservation'
-    | '/_authenticated/track'
     | '/_authenticated/vessel-activity'
     | '/_authenticated/'
     | '/_authenticated/hazardous-cargo/$cargoUnitID'
@@ -276,10 +276,18 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  TrackRoute: typeof TrackRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/track': {
+      id: '/track'
+      path: '/track'
+      fullPath: '/track'
+      preLoaderRoute: typeof TrackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated': {
       id: '/_authenticated'
       path: ''
@@ -299,13 +307,6 @@ declare module '@tanstack/react-router' {
       path: '/vessel-activity'
       fullPath: '/vessel-activity'
       preLoaderRoute: typeof AuthenticatedVesselActivityRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    '/_authenticated/track': {
-      id: '/_authenticated/track'
-      path: '/track'
-      fullPath: '/track'
-      preLoaderRoute: typeof AuthenticatedTrackRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/reservation': {
@@ -454,7 +455,6 @@ interface AuthenticatedRouteChildren {
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedOperatorsRoute: typeof AuthenticatedOperatorsRoute
   AuthenticatedReservationRoute: typeof AuthenticatedReservationRoute
-  AuthenticatedTrackRoute: typeof AuthenticatedTrackRoute
   AuthenticatedVesselActivityRoute: typeof AuthenticatedVesselActivityRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
@@ -478,7 +478,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedOperatorsRoute: AuthenticatedOperatorsRoute,
   AuthenticatedReservationRoute: AuthenticatedReservationRoute,
-  AuthenticatedTrackRoute: AuthenticatedTrackRoute,
   AuthenticatedVesselActivityRoute: AuthenticatedVesselActivityRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
 }
@@ -489,6 +488,7 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  TrackRoute: TrackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
