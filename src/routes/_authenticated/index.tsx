@@ -2,16 +2,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useAuthenticator } from '@aws-amplify/ui-react';
 import { fetchAuthSession, fetchUserAttributes } from 'aws-amplify/auth';
 import { useEffect, useState } from 'react';
-<<<<<<< HEAD:src/routes/_authenticated/index.tsx
-import {TerminalBookingsTable,TerminalBookingsCompleted} from "../../components/terminal-bookings/terminal-bookings-table.tsx"
+
+import { TerminalBookingsTable, TerminalBookingsCompleted } from "../../components/terminal-bookings/terminal-bookings-table.tsx"
 import {TransportationBookingsTableUpcoming,  TransportationBookingsTableCompleted,TransportationBookingsTableOngoing} from "../../components/transportation_bookings/transportation-bookings-table.tsx"
 import {BcoBookingsTableUpcoming,  BcoBookingsTableCompleted,BcoBookingsTableOngoing} from "../../components/bco_bookings/bco-bookings-table.tsx"
-=======
-import {TerminalBookingsTable,TerminalBookingsCompleted} from "../components/terminal-bookings/terminal-bookings-table.tsx"
-import { ReservationReviewQueue } from "../components/reservation-cargo/reservation-review-queue.tsx"
-import {TransportationBookingsTableUpcoming,  TransportationBookingsTableCompleted,TransportationBookingsTableOngoing} from "../components/transportation_bookings/transportation-bookings-table.tsx"
-import {BcoBookingsTableUpcoming,  BcoBookingsTableCompleted,BcoBookingsTableOngoing} from "../components/bco_bookings/bco-bookings-table.tsx"
->>>>>>> develop:src/routes/index.tsx
+
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs.tsx"
 import { toast } from "sonner"
@@ -23,7 +18,7 @@ import type { BCOAnalyticsData, TerminalAnalyticsData, TransOpAnalyticsData } fr
 
 //Three Imports needed for Amplify Data Queries and CRUD methods 
 import { SelectionSet } from 'aws-amplify/data';
-<<<<<<< HEAD:src/routes/_authenticated/index.tsx
+
 import type { Schema } from '../../../amplify/data/resource.ts';
 import { useAppDispatch, useAppSelector } from '../../hooks.tsx';
 import { getTerminalCapacityList, populate } from '../../components/terminal-capacity/terminal-capacity-state.tsx';
@@ -35,19 +30,7 @@ import { populate as populateBerthRequests } from '../../components/berth-reques
 import { populate as populateBerthConfig, getBerthConfigList } from '../../components/berth-requests/berth-config-state.tsx';
 import { BerthRequestDomain } from '../../components/berth-requests/berth-request-domain.tsx';
 import { VesselAgentBerthRequestsTable } from '../../components/berth-requests/vessel-agent-table/berth-request-vessel-agent-table.tsx';
-=======
-import type { Schema } from '../../amplify/data/resource';
-import { useAppDispatch, useAppSelector } from '../hooks.tsx';
-import { getTerminalCapacityList, populate } from '../components/terminal-capacity/terminal-capacity-state.tsx';
-import { getTerrminalCapacity, terminalCapacityList } from '../components/terminal-capacity/terminal-capacity-client.tsx';
-import { getCargoBookingsAmount, listBcoCompleted, listBcoOngoing, listBcoUpcoming, listTermOpCompleted, listTermOpModifiedRequestedCargoUnits, listTermOpOngoing, listTermOpOnGoingCargoUnits, listTransOpCompleted, listTransOpUpcoming,  saveCargoUnit } from '../components/cargo/cargo-units-client.tsx';
-import { onCargoCreate, onCargoUpdate } from '../components/real-time-call.tsx';
-import { berthRequestListForVesselAgent, berthConfigList as fetchBerthConfigs } from '../components/berth-requests/berth-request-client.tsx';
-import { populate as populateBerthRequests } from '../components/berth-requests/berth-request-state.tsx';
-import { populate as populateBerthConfig, getBerthConfigList } from '../components/berth-requests/berth-config-state.tsx';
-import { BerthRequestDomain } from '../components/berth-requests/berth-request-domain.tsx';
-import { VesselAgentBerthRequestsTable } from '../components/berth-requests/vessel-agent-table/berth-request-vessel-agent-table.tsx';
->>>>>>> develop:src/routes/index.tsx
+
 import { BerthRequestComponent } from './berth-requests.tsx';
 import { deleteBerthRequest } from '../../components/berth-requests/berth-request-client.tsx';
 
