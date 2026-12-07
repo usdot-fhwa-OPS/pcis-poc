@@ -8,7 +8,7 @@ import { TrackingResultView } from '../components/public-tracking/tracking-view'
 
 export const Route = createFileRoute('/track')({
   validateSearch: (search: Record<string, unknown>): { code?: string } =>
-    typeof search.code === 'string' && search.code.trim() ? { code: search.code.trim() } : {},
+        typeof search.code === 'string' && search.code.trim() ? { code: search.code.trim() } : {},
   component: TrackPage,
 })
 

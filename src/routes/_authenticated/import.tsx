@@ -1,7 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { UploadManifestFile } from '../components/file-upload/file-upload.tsx';
+import { UploadManifestFile } from '../../components/file-upload/file-upload.tsx';
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/import')({
+export const Route = createFileRoute('/_authenticated/import')({
+  beforeLoad: requireRouteAccess('/import'),
   component: RouteComponent,
 })
 

@@ -3,7 +3,9 @@ import { Button } from "../ui/button.tsx";
 import { useState } from "react";
 import { Flag, ShieldHalf } from "lucide-react";
 import {TerminalOperatorDataTableMeta} from './data-table.tsx'
-import { TermOperatorCompletedBookings } from "../../routes/reservation.tsx"
+
+import { TermOperatorCompletedBookings } from "../../routes/_authenticated/reservation.tsx"
+
 import { Badge } from "../ui/badge.tsx";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 import { ReservationStatusBadge, RecordOutcomeCell } from "../reservations/reservation-status.tsx";
