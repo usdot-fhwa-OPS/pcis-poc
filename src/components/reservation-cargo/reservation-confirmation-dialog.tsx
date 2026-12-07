@@ -7,7 +7,8 @@ import { formatDuration, formatReservationTime } from "./reservation-format";
 
 export type ReservationConfirmationDetails = {
   confirmationCode: string;
-  cargoUnitID: string;
+  // "HLCU-1, HLCU-2", or "3 units on Bill of Lading BL-1 (terminal will choose)".
+  cargoUnits: string;
   startAt: string;
   durationMins: number;
   equipmentLabel: string;
@@ -74,8 +75,8 @@ export function ReservationConfirmationDialog({ details, onClose }: ReservationC
             </div>
 
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
-              <dt className="text-muted-foreground">Cargo Unit ID</dt>
-              <dd>{details.cargoUnitID}</dd>
+              <dt className="text-muted-foreground">Cargo Units</dt>
+              <dd>{details.cargoUnits}</dd>
               <dt className="text-muted-foreground">Requested Time</dt>
               <dd>{formatReservationTime(details.startAt)}</dd>
               <dt className="text-muted-foreground">Equipment</dt>

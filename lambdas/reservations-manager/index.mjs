@@ -614,6 +614,10 @@
           return await reservationReviewRoutes.modifyReservation(event);
         case "GET /listEquipmentTypes":
           return await reservationRequestRoutes.listEquipmentTypes(event);
+        case "GET /listGangAvailability":
+          return await reservationReviewRoutes.listGangAvailability(event);
+        case "GET /listReservableCargoUnits":
+          return await reservationRequestRoutes.listReservableCargoUnits(event);
         case "PUT /createReservationRequest":
           return await reservationRequestRoutes.createReservationRequest(event);
 

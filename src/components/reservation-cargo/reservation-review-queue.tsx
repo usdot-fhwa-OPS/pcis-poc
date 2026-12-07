@@ -7,7 +7,7 @@ import { AcceptReservationDialog } from "../reservations/approve-reservation";
 import { DenyReservationDialog } from "./deny-reservation-dialog";
 import { ModifyReservationDialog } from "./modify-reservation-dialog";
 import { GangOption, listReservationRequests, ReservationForReview } from "./reservation-manager-client";
-import { formatDuration, formatReservationTime } from "./reservation-format";
+import { cargoUnitsLabel, equipmentLabel, formatDuration, formatReservationTime } from "./reservation-format";
 
 type ReviewAction = { type: "accept" | "modify" | "deny"; reservation: ReservationForReview };
 
@@ -26,16 +26,17 @@ type ReviewRow = {
 
 function toRow(reservation: ReservationForReview): ReviewRow {
   const first = reservation.moves[0];
+  const candidates = reservation.describedUnits?.candidates ?? [];
   return {
     reservation,
     confirmationCode: reservation.confirmationCode,
-    cargoUnitID: reservation.moves.map((m) => m.cargoUnitID).join(", "),
-    vesselID: [...new Set(reservation.moves.map((m) => m.vesselID).filter(Boolean))].join(", "),
-    bcoName: [...new Set(reservation.moves.map((m) => m.bcoName).filter(Boolean))].join(", "),
+    cargoUnitID: cargoUnitsLabel(reservation),
+    vesselID: [...new Set([...reservation.moves.map((m) => m.vesselID), ...candidates.map((c) => c.vesselID)].filter(Boolean))].join(", "),
+    bcoName: [...new Set([...reservation.moves.map((m) => m.bcoName), ...candidates.map((c) => c.bcoName)].filter(Boolean))].join(", "),
     transopName: first?.transopName || reservation.requestingUserName || "",
     transopEmail: reservation.requestingUserEmail,
     startAt: reservation.startAt,
-    equipment: reservation.moves.map((m) => m.equipmentLabel).join(", "),
+    equipment: equipmentLabel(reservation),
     durationMins: reservation.durationMins,
   };
 }
@@ -81,7 +82,7 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
   const columns = useMemo<ColumnDef<ReviewRow>[]>(
     () => [
       { accessorKey: "confirmationCode", header: "Confirmation Code" },
-      { accessorKey: "cargoUnitID", header: "Cargo Unit ID" },
+      { accessorKey: "cargoUnitID", header: "Cargo Units" },
       { accessorKey: "vesselID", header: "Vessel ID" },
       { accessorKey: "bcoName", header: "BCO" },
       {

@@ -44,9 +44,10 @@ function parseBody(event) {
   }
 }
 
-// What a move offers as a second factor without another read.
+// What a move offers as a second factor without another read. A "Describe units" move (I-3) names no cargo unit,
+// only the BL it draws from, so its BL counts too.
 export function moveFactors(move) {
-  return [move?.cargoUnitID, move?.bookingNumber].map(normalize).filter(Boolean);
+  return [move?.cargoUnitID, move?.bookingNumber, move?.billOfLading].map(normalize).filter(Boolean);
 }
 
 // What a cargo unit adds.
@@ -59,7 +60,10 @@ const orNull = (v) => (v === undefined || v === "" ? null : v);
 // One cargo unit as the guest sees it. Only fields listed here leave this route.
 export function toCargoUnitView(move, unit = {}) {
   return {
-    cargoUnitID: move.cargoUnitID,
+    // null for a "Describe units" move until the terminal picks the units; quantity and description say what was asked.
+    cargoUnitID: orNull(move.cargoUnitID),
+    quantity: move.cargoUnitID ? 1 : Number(move.quantity) || null,
+    description: orNull(move.description),
     equipmentType: orNull(move.equipmentType),
     vessel: orNull(unit.voyageVesselName ?? unit.vesselID),
     origin: orNull(unit.origin),
@@ -95,12 +99,19 @@ export function confirmedWindow(reservation) {
 export function findMatchedCargoUnitIDs(moves, cargoUnits, factor) {
   const ids = sortMoves(moves)
     .filter((m) => moveFactors(m).includes(factor) || cargoUnitFactors(cargoUnits.get(m.cargoUnitID)).includes(factor))
-    .map((m) => m.cargoUnitID);
+    .map((m) => m.cargoUnitID)
+    .filter(Boolean);
   return [...new Set(ids)];
 }
 
 function sortMoves(moves) {
   return [...moves].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+}
+
+export function deniedReason(reservation, events) {
+  if (reservation.deniedReason) return reservation.deniedReason;
+  const denied = [...events].reverse().find((e) => e.type === "DENIED" && e.data?.reason);
+  return denied ? denied.data.reason : null;
 }
 
 export function toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, matchedCargoUnitIDs = [] }) {
@@ -131,10 +142,17 @@ export function toTrackingView({ reservation, moves, cargoUnits, events, termina
     },
     window: confirmedWindow(reservation),
     requestedStartAt: orNull(reservation.preferredStartAt),
+    // The terminal's reason, shown to the guest when the request was denied (e.g. not enough information).
+    denialReason: reservation.status === "DENIED" ? deniedReason(reservation, events) : null,
     twicEscortRequired: typeof reservation.twicEscortRequired === "boolean" ? reservation.twicEscortRequired : null,
     // The TC who requested the visit drives it (I-3).
     driver: { name: orNull(reservation.requestingUserName) },
-    equipment: [...new Set(sortedMoves.map((m) => m.equipmentType).filter(Boolean))],
+    // The visit's equipment (I-4 can set several types); older visits list each move's type.
+    equipment: Array.isArray(reservation.equipmentTypes) && reservation.equipmentTypes.length
+      ? reservation.equipmentTypes
+      : reservation.equipmentType
+        ? [reservation.equipmentType]
+        : [...new Set(sortedMoves.map((m) => m.equipmentType).filter(Boolean))],
     cargoUnits: sortedMoves.map((m) => toCargoUnitView(m, cargoUnits.get(m.cargoUnitID))),
     // Which of those units the guest's factor (cargo unit ID, BL or booking number) matched, so the page
     // can show that unit without the BL or booking number itself ever leaving this route.
@@ -215,8 +233,12 @@ export function createReservationTrackingRoutes({ db, response, lookupUser = cog
       for (const reservation of reservations) {
         const moves = await byReservation(RESERVATION_MOVES_TABLE, RESERVATION_MOVES_GSI, reservation.reservationId);
         const cargoUnits = await loadCargoUnits(moves);
+        const matches = moves.some(
+          (m) => moveFactors(m).includes(factor) || cargoUnitFactors(cargoUnits.get(m.cargoUnitID)).includes(factor)
+        );
+        if (!matches) continue;
+        // Empty when the factor matched only a "Describe units" move, which names no cargo unit yet.
         const matchedCargoUnitIDs = findMatchedCargoUnitIDs(moves, cargoUnits, factor);
-        if (matchedCargoUnitIDs.length === 0) continue;
 
         const [events, terminalConfig] = await Promise.all([
           byReservation(RESERVATION_EVENTS_TABLE, RESERVATION_EVENTS_GSI, reservation.reservationId),

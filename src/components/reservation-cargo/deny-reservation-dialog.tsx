@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { denyReservation, ReservationForReview } from "./reservation-manager-client";
-import { formatReservationTime } from "./reservation-format";
+import { cargoUnitsLabel, formatReservationTime } from "./reservation-format";
 
 const MAX_REASON_LENGTH = 500;
 
@@ -56,8 +56,7 @@ export function DenyReservationDialog({ reservation, onClose, onDone }: DenyRese
               </span>
               <div>
                 <p className="text-base font-semibold mb-2">
-                  Deny reservation {reservation.confirmationCode} for cargo unit{" "}
-                  {reservation.moves.map((m) => m.cargoUnitID).join(", ")}?
+                  Deny reservation {reservation.confirmationCode} for {cargoUnitsLabel(reservation)}?
                 </p>
                 <p className="text-gray-600">
                   Requested for {formatReservationTime(reservation.startAt)}. The cargo goes back to the Transportation
@@ -74,11 +73,12 @@ export function DenyReservationDialog({ reservation, onClose, onDone }: DenyRese
                 value={reason}
                 maxLength={MAX_REASON_LENGTH}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="For example: crane out of service that day, please pick another time."
+                placeholder="For example: not enough information about the units, or crane out of service that day, please pick another time."
                 rows={3}
               />
-              <p className="text-xs text-muted-foreground text-right">
-                {reason.length}/{MAX_REASON_LENGTH}
+              <p className="text-xs text-muted-foreground flex justify-between gap-4">
+                <span>Anyone checking this reservation on the guest status page will see this reason.</span>
+                <span>{reason.length}/{MAX_REASON_LENGTH}</span>
               </p>
             </div>
           </div>

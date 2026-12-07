@@ -2,43 +2,60 @@
 //
 // Routes (wired in index.mjs):
 //   GET  /listReservationRequests   REQUESTED reservations for the caller's terminals
-//   POST /acceptReservation         { reservationId, twicEscortRequired, gangAssignments: [{ moveId, gangId }] }
-//   POST /modifyReservation         { reservationId, startAt, twicEscortRequired, gangAssignments,
-//                                     moves: [{ moveId, equipmentType, durationMins? }] }
-//
-// A gang must be assigned to every move before it's confirmed. On Modify the TO may override a
-// move's duration (e.g. their gang does a forklift job in 30 minutes instead of the 60-minute default).
+//   POST /acceptReservation         { reservationId, gangIds: [...], cargoUnitIDs?: [...] }
+//   POST /modifyReservation         { reservationId, startAt, equipmentTypes: [...], durationMins?, gangIds: [...],
+//                                     cargoUnitIDs?: [...] }
 //   POST /denyReservation           { reservationId, reason }
+//   GET  /listGangAvailability      ?terminalId=&startAt=&endAt=  which gangs are offline (outages) in that window
+//
+// Stakeholder decisions (Dec 2026):
+// - Gangs are assigned to the whole visit, one or more of them (no longer one per cargo unit).
+// - Modify can change the time and the equipment, including adding more equipment types. A visit with one type
+//   defaults to that type's duration; with more than one, the TO must enter the duration in minutes.
+// - A TWIC card or TWIC escort is always required, so the TO no longer answers it; it's saved as true.
+// - A "Describe units" request (I-3) names no cargo units: on Accept or Modify the TO picks exactly the requested
+//   number from the TC's free units on that Bill of Lading (cargoUnitIDs), and they replace the described move.
+// - The deny reason is shown to guests on the /track page (G-1 returns it).
+// - A gang with an active outage (C-8) overlapping the visit can't be assigned (see outage-schedule.mjs).
 //
 // Only Terminal Operators linked to the reservation's terminal (Cognito "custom:terminalId") may act.
-// Every action writes exactly one ReservationEvents row and never deletes history.
+// Every action writes exactly one ReservationEvents row; the described move's text stays in the CREATED event.
 
 import { v4 as uuidv4 } from "uuid";
 import { GetCommand, QueryCommand, ScanCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import {
   authenticate,
+  createUnitAvailability,
   HttpError,
   legacyDateTime,
   isUsableEquipment,
   toEquipmentOption,
+  toReservableUnitView,
   ACCEPTED_STATUS,
+  ASSIGNMENT_ACCEPTED,
+  DESCRIBED_UNITS,
   LEGACY_REQUESTED_STATUS,
+  LEGACY_VISIT_STATUSES,
   PAST_TOLERANCE_MS,
+  SELECTED_UNITS,
   RESERVATIONS_TABLE,
   RESERVATION_EVENTS_TABLE,
   RESERVATION_MOVES_TABLE,
   CARGO_UNITS_TABLE,
   TERMINAL_RESOURCES_TABLE,
 } from "./reservation-request.mjs";
+import { formatLocal, instantToLocalMs, overlappingOccurrence } from "./outage-schedule.mjs";
 
 export const TERMINAL_OPERATOR_ROLE = "Terminal Operator";
 // Old CargoUnits.reservationStatus once the terminal approves (bridge until I-8 and I-10).
 export const LEGACY_CONFIRMED_STATUS = "Pending Pick Up";
 
 const RESERVATION_MOVES_GSI = process.env.RESERVATION_MOVES_GSI || "GSI_reservationId";
+const BERTH_CONFIG_TABLE = process.env.BERTH_CONFIG_TABLE || "BerthConfig";
 const TERMINAL_TIME_ZONE = process.env.TERMINAL_TIME_ZONE || "America/New_York";
 const MAX_REASON_LENGTH = 500;
 const MAX_DURATION_MINS = 1440;
+const MAX_EQUIPMENT_TYPES = 5;
 
 // Gang records store their equipment list as "equipmentType" (array) in the data; the domain type says "equipmentTypes".
 export function toGangOption(record) {
@@ -48,6 +65,23 @@ export function toGangOption(record) {
 
 function isUsableGang(record) {
   return Boolean(record?.gangId && record?.name) && record.active !== false;
+}
+
+// The visit's equipment types: the list the TO saved, else the TC's one type, else (older requests) the moves' types.
+export function visitEquipmentTypes(reservation, moves) {
+  if (Array.isArray(reservation.equipmentTypes) && reservation.equipmentTypes.length) return reservation.equipmentTypes;
+  if (reservation.equipmentType) return [reservation.equipmentType];
+  return [...new Set(moves.map((m) => m.equipmentType).filter(Boolean))];
+}
+
+// A "Describe units" move: a number of units on a BL, no cargo unit yet.
+export const isDescribedMove = (move) => !move.cargoUnitID;
+
+function uniqueStrings(value, what) {
+  if (!Array.isArray(value)) return [];
+  const list = value.filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim());
+  if (new Set(list).size !== list.length) throw new HttpError(400, `The same ${what} is listed twice.`);
+  return list;
 }
 
 // "11/18/2026", matching the old resApprovalDate written by toLocaleDateString("en-US").
@@ -73,6 +107,8 @@ function requireTerminalOperator(user) {
 }
 
 export function createReservationReviewRoutes({ db, response, verify, now = () => new Date() }) {
+  const availability = createUnitAvailability(db);
+
   async function run(fn) {
     try {
       const { statusCode, body } = await fn();
@@ -176,19 +212,106 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     return gangs.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  // Every move needs one active gang from the reservation's terminal. Returns moveId -> gang.
-  async function resolveGangAssignments(body, moves, terminalId) {
-    const assignments = Array.isArray(body.gangAssignments) ? body.gangAssignments : [];
-    const gangs = await loadGangs(terminalId);
-    const result = {};
-    for (const move of moves) {
-      const gangId = assignments.find((a) => a?.moveId === move.moveId)?.gangId;
-      if (!gangId) throw new HttpError(400, `Assign a gang to cargo unit ${move.cargoUnitID}.`);
+  async function terminalTimeZone(terminalId) {
+    const { Item } = await db.send(new GetCommand({ TableName: BERTH_CONFIG_TABLE, Key: { terminalId } }));
+    return Item?.timezone || TERMINAL_TIME_ZONE;
+  }
+
+  async function loadGangOutages(terminalId) {
+    const outages = [];
+    let ExclusiveStartKey;
+    do {
+      const page = await db.send(
+        new QueryCommand({
+          TableName: TERMINAL_RESOURCES_TABLE,
+          KeyConditionExpression: "terminalId = :t AND begins_with(sk, :p)",
+          ExpressionAttributeValues: { ":t": terminalId, ":p": "OUTAGE#" },
+          ExclusiveStartKey,
+        })
+      );
+      for (const item of page.Items || []) {
+        if (item.record?.resourceType === "GANG" && item.record.active !== false) outages.push(item.record);
+      }
+      ExclusiveStartKey = page.LastEvaluatedKey;
+    } while (ExclusiveStartKey);
+    return outages;
+  }
+
+  // Gangs that are offline at some point in [startAt, endAt) (UTC ISO): gangId -> "Maintenance, 2026-12-02T08:00 to 12:00".
+  async function offlineGangs(terminalId, startAt, endAt) {
+    const [timeZone, outages] = await Promise.all([terminalTimeZone(terminalId), loadGangOutages(terminalId)]);
+    const from = instantToLocalMs(startAt, timeZone);
+    const to = instantToLocalMs(endAt, timeZone);
+    const offline = {};
+    for (const outage of outages) {
+      if (offline[outage.resourceId]) continue;
+      const hit = overlappingOccurrence(outage, from, to);
+      if (hit) {
+        const start = formatLocal(hit.start);
+        const end = formatLocal(hit.end);
+        const until = end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end.replace("T", " ");
+        offline[outage.resourceId] = `${outage.reason || "Outage"}, ${start.replace("T", " ")} to ${until}`;
+      }
+    }
+    return offline;
+  }
+
+  async function listGangAvailability(event) {
+    return run(async () => {
+      const user = await authenticateOperator(event);
+      const { terminalId, startAt, endAt } = event.queryStringParameters || {};
+      if (!terminalId || !user.terminalIds.includes(terminalId)) throw new HttpError(404, "Terminal not found.");
+      const start = new Date(startAt);
+      const end = new Date(endAt);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+        throw new HttpError(400, "A startAt and a later endAt are required.");
+      }
+      return { statusCode: 200, body: { terminalId, offlineGangs: await offlineGangs(terminalId, start.toISOString(), end.toISOString()) } };
+    });
+  }
+
+  // One or more active gangs from the reservation's terminal, for the whole visit. Returns [{ gangId, name }].
+  // The older body shape ({ gangAssignments: [{ moveId, gangId }] }) is read as the set of its gangs.
+  async function resolveGangs(body, terminalId, startAt, endAt) {
+    const fromAssignments = Array.isArray(body.gangAssignments) ? body.gangAssignments.map((a) => a?.gangId) : [];
+    const gangIds = uniqueStrings(body.gangIds ?? [...new Set(fromAssignments.filter(Boolean))], "gang");
+    if (gangIds.length === 0) throw new HttpError(400, "Assign at least one gang.");
+    const [gangs, offline] = await Promise.all([loadGangs(terminalId), offlineGangs(terminalId, startAt, endAt)]);
+    return gangIds.map((gangId) => {
       const gang = gangs.find((g) => g.gangId === gangId);
       if (!gang) throw new HttpError(400, `That gang isn't available at terminal ${terminalId}.`);
-      result[move.moveId] = gang;
+      if (offline[gangId]) throw new HttpError(409, `${gang.name} is offline during this visit (${offline[gangId]}).`);
+      return { gangId: gang.gangId, name: gang.name };
+    });
+  }
+
+  // For a "Describe units" request: the TC's units on its BL that are free right now, each with why not if not.
+  async function describedCandidates(reservation, describedMove) {
+    const tc = { email: reservation.requestingUserEmail };
+    const { rows } = await availability.reservableUnits(
+      { billOfLading: describedMove.billOfLading, terminalID: reservation.terminalId },
+      tc
+    );
+    return rows;
+  }
+
+  // The units the TO picked for a "Describe units" request: exactly the number asked, all free. Returns unit records.
+  async function resolveLinkedUnits(body, reservation, moves) {
+    const describedMove = moves.find(isDescribedMove);
+    if (!describedMove) return { describedMove: null, linkedUnits: [] };
+    const quantity = Number(describedMove.quantity);
+    const ids = uniqueStrings(body.cargoUnitIDs, "cargo unit");
+    if (ids.length !== quantity) {
+      throw new HttpError(400, `Pick exactly ${quantity} cargo unit${quantity === 1 ? "" : "s"} for this request.`);
     }
-    return result;
+    const rows = await describedCandidates(reservation, describedMove);
+    const linkedUnits = ids.map((id) => {
+      const row = rows.find((r) => r.unit.cargoUnitID === id);
+      if (!row) throw new HttpError(400, `Cargo unit ${id} isn't one of the requester's units on this Bill of Lading.`);
+      if (row.reason) throw new HttpError(409, `Cargo unit ${id} can't go on this visit: ${row.reason}.`);
+      return row.unit;
+    });
+    return { describedMove, linkedUnits };
   }
 
   // Bridge: keep the old CargoUnits fields in step so today's Ongoing tabs still work.
@@ -209,18 +332,42 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     };
   }
 
+  // Bridge for a unit the TO picked for a described request: it was never marked requested, so the condition is
+  // the same one I-3 uses (still the TC's, accepted, and on no old-model visit).
+  function linkedUnitBridgeUpdate(unit, set) {
+    const values = { ":accepted": ASSIGNMENT_ACCEPTED, ":tc": unit.transopEmail };
+    LEGACY_VISIT_STATUSES.forEach((status, i) => (values[`:l${i}`] = status));
+    const assignments = Object.entries(set).map(([field, value], i) => {
+      values[`:v${i}`] = value;
+      return `${field} = :v${i}`;
+    });
+    return {
+      Update: {
+        TableName: CARGO_UNITS_TABLE,
+        Key: { cargoUnitID: unit.cargoUnitID },
+        UpdateExpression: `SET ${assignments.join(", ")}`,
+        ConditionExpression: `assignmentStatus = :accepted AND transopEmail = :tc AND NOT (reservationStatus IN (${LEGACY_VISIT_STATUSES.map((_, i) => `:l${i}`).join(", ")}))`,
+        ExpressionAttributeValues: values,
+      },
+    };
+  }
+
   // The one place a reservation becomes CONFIRMED (Accept and Modify both use it).
   // C-5 and C-7 extend this to book and assign terminal resources in the same transaction.
-  function confirm({ reservation, moves, user, nowIso, twicEscortRequired, gangs, event, changes = null }) {
+  function confirm({ reservation, moves, user, nowIso, gangs, event, equipmentTypes, changes = null, describedMove = null, linkedUnits = [] }) {
     const reservationValues = {
       ":confirmed": "CONFIRMED",
       ":requested": "REQUESTED",
-      ":twic": twicEscortRequired,
+      ":twic": true,
       ":now": nowIso,
       ":by": user.email,
+      ":gangs": gangs,
+      ":eqs": equipmentTypes,
+      ":eq": equipmentTypes[0],
     };
     let reservationSet =
-      "#s = :confirmed, twicEscortRequired = :twic, confirmedAt = :now, confirmedBy = :by, updatedAt = :now";
+      "#s = :confirmed, twicEscortRequired = :twic, confirmedAt = :now, confirmedBy = :by, gangs = :gangs, " +
+      "equipmentTypes = :eqs, equipmentType = :eq, updatedAt = :now";
     if (changes) {
       reservationSet += ", startAt = :startAt, endAt = :endAt, durationMins = :duration, modifiedByTerminal = :modified";
       Object.assign(reservationValues, {
@@ -229,6 +376,10 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
         ":duration": changes.durationMins,
         ":modified": true,
       });
+    }
+    if (linkedUnits.length) {
+      reservationSet += ", unitCount = :count";
+      reservationValues[":count"] = linkedUnits.length;
     }
 
     const items = [
@@ -244,51 +395,72 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       },
     ];
 
-    for (const move of moves) {
-      const changed = changes?.moves.find((m) => m.moveId === move.moveId);
-      const gang = gangs[move.moveId];
-      const values = {
-        ":confirmed": "CONFIRMED",
-        ":now": nowIso,
-        ":rid": reservation.reservationId,
-        ":labor": "GANG",
-        ":qty": 1,
-        ":gangId": gang.gangId,
-        ":gangName": gang.name,
-      };
-      let set =
-        "#s = :confirmed, updatedAt = :now, laborType = :labor, laborQuantity = :qty, gangId = :gangId, gangName = :gangName";
-      if (changed) {
-        set += ", equipmentType = :eq, durationMins = :mins";
-        values[":eq"] = changed.equipmentType;
-        values[":mins"] = changed.durationMins;
-      }
+    const unitMoves = moves.filter((m) => !isDescribedMove(m));
+    for (const move of unitMoves) {
       items.push({
         Update: {
           TableName: RESERVATION_MOVES_TABLE,
           Key: { moveId: move.moveId },
-          UpdateExpression: `SET ${set}`,
+          UpdateExpression: "SET #s = :confirmed, updatedAt = :now",
           ConditionExpression: "reservationId = :rid",
           ExpressionAttributeNames: { "#s": "status" },
-          ExpressionAttributeValues: values,
+          ExpressionAttributeValues: { ":confirmed": "CONFIRMED", ":now": nowIso, ":rid": reservation.reservationId },
         },
+      });
+    }
+
+    // The described move becomes one move per picked unit.
+    if (describedMove) {
+      items.push({
+        Delete: {
+          TableName: RESERVATION_MOVES_TABLE,
+          Key: { moveId: describedMove.moveId },
+          ConditionExpression: "reservationId = :rid",
+          ExpressionAttributeValues: { ":rid": reservation.reservationId },
+        },
+      });
+      linkedUnits.forEach((unit, i) => {
+        items.push({
+          Put: {
+            TableName: RESERVATION_MOVES_TABLE,
+            Item: {
+              moveId: uuidv4(),
+              reservationId: reservation.reservationId,
+              cargoUnitID: unit.cargoUnitID,
+              billOfLading: unit.billOfLading || describedMove.billOfLading,
+              direction: describedMove.direction || "IMPORT",
+              moveType: describedMove.moveType || "PICKUP",
+              status: "CONFIRMED",
+              sequence: i + 1,
+              linkedFromMoveId: describedMove.moveId,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            },
+          },
+        });
       });
     }
 
     items.push({ Put: { TableName: RESERVATION_EVENTS_TABLE, Item: event } });
 
+    const startForLegacy = new Date(changes ? changes.startAt : reservation.startAt);
     const legacyFields = {
       reservationStatus: LEGACY_CONFIRMED_STATUS,
       resApprovalDate: legacyApprovalDate(new Date(nowIso)),
-      twicEscortRequired,
+      twicEscortRequired: true,
       isTerminalNotify: false,
       isBCONotify: true,
       isTransportationNotify: true,
       updatedAt: nowIso,
     };
-    if (changes) Object.assign(legacyFields, legacyDateTime(new Date(changes.startAt)));
-    for (const move of moves) {
+    if (changes) Object.assign(legacyFields, legacyDateTime(startForLegacy));
+    for (const move of unitMoves) {
       items.push(cargoUnitBridgeUpdate(move.cargoUnitID, reservation.reservationId, legacyFields));
+    }
+    for (const unit of linkedUnits) {
+      items.push(
+        linkedUnitBridgeUpdate(unit, { ...legacyFields, ...legacyDateTime(startForLegacy), reservationId: reservation.reservationId })
+      );
     }
     return items;
   }
@@ -297,17 +469,9 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     return { eventId: uuidv4(), reservationId, type, actorEmail: user.email, createdAt: nowIso, data };
   }
 
-  function requireTwicAnswer(body) {
-    if (typeof body.twicEscortRequired !== "boolean") {
-      throw new HttpError(400, "Answer whether a TWIC escort is required.");
-    }
-    return body.twicEscortRequired;
-  }
-
   async function listReservationRequests(event) {
     return run(async () => {
       const user = await authenticateOperator(event);
-
       const terminalValues = {};
       user.terminalIds.forEach((id, i) => (terminalValues[`:t${i}`] = id));
       const reservations = [];
@@ -337,19 +501,25 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       const items = await Promise.all(
         reservations.map(async (reservation) => {
           const moves = await loadMoves(reservation.reservationId);
+          const labels = labelsByTerminal[reservation.terminalId] || {};
+          const unitMoves = moves.filter((m) => !isDescribedMove(m));
+          const describedMove = moves.find(isDescribedMove);
+
           const detailed = await Promise.all(
-            moves.map(async (move) => {
+            unitMoves.map(async (move) => {
               const unit = (await getCargoUnit(move.cargoUnitID)) || {};
               return {
                 moveId: move.moveId,
                 sequence: move.sequence,
                 cargoUnitID: move.cargoUnitID,
                 moveType: move.moveType,
-                equipmentType: move.equipmentType,
-                equipmentLabel: labelsByTerminal[reservation.terminalId]?.[move.equipmentType] || move.equipmentType,
-                durationMins: Number(move.durationMins),
+                billOfLading: unit.billOfLading ?? move.billOfLading ?? null,
                 vesselID: unit.vesselID,
                 origin: unit.origin,
+                weight: unit.weight ?? null,
+                weightUnit: unit.weightUnit ?? null,
+                yardBlock: unit.yardBlock ?? null,
+                hazmatClass: unit.hazmatClass ?? null,
                 bcoName: unit.bcoName,
                 bcoEmail: unit.bcoEmail,
                 transopName: unit.transopName,
@@ -357,6 +527,26 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
               };
             })
           );
+
+          let describedUnits = null;
+          if (describedMove) {
+            const rows = await describedCandidates(reservation, describedMove);
+            describedUnits = {
+              moveId: describedMove.moveId,
+              quantity: Number(describedMove.quantity),
+              description: describedMove.description ?? null,
+              billOfLading: describedMove.billOfLading,
+              // The TC's units on that BL; the TO picks `quantity` of the available ones.
+              candidates: rows.map(({ unit, reason }) => ({
+                ...toReservableUnitView(unit, reason),
+                bcoName: unit.bcoName ?? null,
+                origin: unit.origin ?? null,
+              })),
+            };
+          }
+
+          const equipmentTypes = visitEquipmentTypes(reservation, moves);
+          const offline = await offlineGangs(reservation.terminalId, reservation.startAt, reservation.endAt);
           return {
             reservationId: reservation.reservationId,
             confirmationCode: reservation.confirmationCode,
@@ -366,10 +556,18 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
             startAt: reservation.startAt,
             endAt: reservation.endAt,
             durationMins: Number(reservation.durationMins),
+            equipment: equipmentTypes.map((equipmentType) => ({ equipmentType, label: labels[equipmentType] || equipmentType })),
+            unitSelection: reservation.unitSelection || (describedMove ? DESCRIBED_UNITS : SELECTED_UNITS),
+            unitCount: Number(reservation.unitCount) || (describedMove ? Number(describedMove.quantity) : unitMoves.length),
+            billOfLading: reservation.billOfLading ?? describedMove?.billOfLading ?? null,
+            cargoOwnerEmails: reservation.cargoOwnerEmails || [],
             requestingUserEmail: reservation.requestingUserEmail,
             requestingUserName: reservation.requestingUserName,
             createdAt: reservation.createdAt,
             moves: detailed,
+            describedUnits,
+            // Gangs with an outage during the requested window; the dialog can't pick them.
+            offlineGangs: offline,
           };
         })
       );
@@ -383,20 +581,22 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     return run(async () => {
       const user = await authenticateOperator(event);
       const body = parseBody(event);
-      const twicEscortRequired = requireTwicAnswer(body);
       const reservation = await loadReservationForReview(user, body.reservationId);
       const moves = await loadMoves(reservation.reservationId);
-      const gangs = await resolveGangAssignments(body, moves, reservation.terminalId);
+      const gangs = await resolveGangs(body, reservation.terminalId, reservation.startAt, reservation.endAt);
+      const { describedMove, linkedUnits } = await resolveLinkedUnits(body, reservation, moves);
+      const equipmentTypes = visitEquipmentTypes(reservation, moves);
       const nowIso = now().toISOString();
 
       const confirmedEvent = newEvent(reservation.reservationId, "CONFIRMED", user, nowIso, {
         status: "CONFIRMED",
-        twicEscortRequired,
-        gangs: moves.map((m) => ({ moveId: m.moveId, cargoUnitID: m.cargoUnitID, gangId: gangs[m.moveId].gangId, gangName: gangs[m.moveId].name })),
+        twicEscortRequired: true,
+        gangs,
+        ...(describedMove ? { linkedCargoUnitIDs: linkedUnits.map((u) => u.cargoUnitID) } : {}),
       });
       await db.send(
         new TransactWriteCommand({
-          TransactItems: confirm({ reservation, moves, user, nowIso, twicEscortRequired, gangs, event: confirmedEvent }),
+          TransactItems: confirm({ reservation, moves, user, nowIso, gangs, event: confirmedEvent, equipmentTypes, describedMove, linkedUnits }),
         })
       );
       return {
@@ -410,7 +610,6 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     return run(async () => {
       const user = await authenticateOperator(event);
       const body = parseBody(event);
-      const twicEscortRequired = requireTwicAnswer(body);
       const reservation = await loadReservationForReview(user, body.reservationId);
       const moves = await loadMoves(reservation.reservationId);
 
@@ -418,56 +617,59 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       if (!body.startAt || Number.isNaN(start.getTime())) throw new HttpError(400, "A new date and time is required.");
       if (start.getTime() < now().getTime() - PAST_TOLERANCE_MS) throw new HttpError(400, "The new time is in the past.");
 
-      const requested = Array.isArray(body.moves) ? body.moves : [];
-      for (const m of requested) {
-        if (!moves.some((move) => move.moveId === m?.moveId)) {
-          throw new HttpError(400, "A move in the request doesn't belong to this reservation.");
+      // The older Modify dialog sends { moves: [{ moveId, equipmentType, durationMins }] }: read it as the visit's
+      // types and total duration, so it keeps working until the new frontend is live.
+      if (!body.equipmentTypes && Array.isArray(body.moves) && body.moves.length) {
+        body.equipmentTypes = [...new Set(body.moves.map((m) => m?.equipmentType).filter(Boolean))];
+        if (body.durationMins === undefined && body.moves.every((m) => m?.durationMins !== undefined && m?.durationMins !== null)) {
+          body.durationMins = body.moves.reduce((sum, m) => sum + Number(m.durationMins), 0);
         }
       }
+      const equipmentTypes = uniqueStrings(body.equipmentTypes, "equipment type");
+      if (equipmentTypes.length === 0) throw new HttpError(400, "Choose at least one equipment type.");
+      if (equipmentTypes.length > MAX_EQUIPMENT_TYPES) {
+        throw new HttpError(400, `A visit can use at most ${MAX_EQUIPMENT_TYPES} equipment types.`);
+      }
+      const equipment = await Promise.all(equipmentTypes.map((t) => getEquipmentType(reservation.terminalId, t)));
+      equipment.forEach((eq, i) => {
+        if (!eq) throw new HttpError(400, `Equipment type ${equipmentTypes[i]} isn't available at terminal ${reservation.terminalId}.`);
+      });
 
-      // A duration the TO enters wins; otherwise it's the equipment type's default.
-      const after = await Promise.all(
-        moves.map(async (move) => {
-          const change = requested.find((m) => m.moveId === move.moveId) || {};
-          const equipmentType = change.equipmentType || move.equipmentType;
-          const eq = await getEquipmentType(reservation.terminalId, equipmentType);
-          if (!eq) {
-            throw new HttpError(400, `Equipment type ${equipmentType} isn't available at terminal ${reservation.terminalId}.`);
-          }
-          let durationMins = eq.defaultDurationMins;
-          if (change.durationMins !== undefined && change.durationMins !== null) {
-            const mins = Number(change.durationMins);
-            if (!Number.isInteger(mins) || mins < 1 || mins > MAX_DURATION_MINS) {
-              throw new HttpError(400, `Duration must be a whole number of minutes from 1 to ${MAX_DURATION_MINS}.`);
-            }
-            durationMins = mins;
-          }
-          return { moveId: move.moveId, cargoUnitID: move.cargoUnitID, equipmentType, durationMins };
-        })
-      );
-      const gangs = await resolveGangAssignments(body, moves, reservation.terminalId);
-      const durationMins = after.reduce((sum, m) => sum + m.durationMins, 0);
+      // One equipment type: its default unless the TO enters a duration. More than one: the TO must enter it.
+      let durationMins;
+      if (body.durationMins !== undefined && body.durationMins !== null && body.durationMins !== "") {
+        durationMins = Number(body.durationMins);
+        if (!Number.isInteger(durationMins) || durationMins < 1 || durationMins > MAX_DURATION_MINS) {
+          throw new HttpError(400, `Duration must be a whole number of minutes from 1 to ${MAX_DURATION_MINS}.`);
+        }
+      } else if (equipmentTypes.length === 1) {
+        durationMins = equipment[0].defaultDurationMins;
+      } else {
+        throw new HttpError(400, "Enter the visit's duration in minutes when it uses more than one equipment type.");
+      }
+
       const startAt = start.toISOString();
       const endAt = new Date(start.getTime() + durationMins * 60 * 1000).toISOString();
+      const gangs = await resolveGangs(body, reservation.terminalId, startAt, endAt);
+      const { describedMove, linkedUnits } = await resolveLinkedUnits(body, reservation, moves);
 
-      const before = {
-        startAt: reservation.startAt,
-        endAt: reservation.endAt,
-        durationMins: Number(reservation.durationMins),
-        moves: moves.map((m) => ({ moveId: m.moveId, cargoUnitID: m.cargoUnitID, equipmentType: m.equipmentType, durationMins: Number(m.durationMins) })),
-      };
-      const unchanged =
-        before.startAt === startAt &&
-        after.every((m, i) => m.equipmentType === before.moves[i].equipmentType && m.durationMins === before.moves[i].durationMins);
-      if (unchanged) throw new HttpError(400, "Nothing was changed. Use Accept to confirm the request as it is.");
+      const beforeEquipment = visitEquipmentTypes(reservation, moves);
+      const before = { startAt: reservation.startAt, endAt: reservation.endAt, durationMins: Number(reservation.durationMins), equipmentTypes: beforeEquipment };
+      const sameEquipment =
+        beforeEquipment.length === equipmentTypes.length && beforeEquipment.every((t) => equipmentTypes.includes(t));
+      if (before.startAt === startAt && sameEquipment && before.durationMins === durationMins) {
+        throw new HttpError(400, "Nothing was changed. Use Accept to confirm the request as it is.");
+      }
 
       const nowIso = now().toISOString();
+      const after = { startAt, endAt, durationMins, equipmentTypes };
       const modifiedEvent = newEvent(reservation.reservationId, "MODIFIED", user, nowIso, {
         status: "CONFIRMED",
-        twicEscortRequired,
+        twicEscortRequired: true,
         before,
-        after: { startAt, endAt, durationMins, moves: after },
-        gangs: moves.map((m) => ({ moveId: m.moveId, cargoUnitID: m.cargoUnitID, gangId: gangs[m.moveId].gangId, gangName: gangs[m.moveId].name })),
+        after,
+        gangs,
+        ...(describedMove ? { linkedCargoUnitIDs: linkedUnits.map((u) => u.cargoUnitID) } : {}),
       });
       await db.send(
         new TransactWriteCommand({
@@ -476,16 +678,18 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
             moves,
             user,
             nowIso,
-            twicEscortRequired,
             gangs,
             event: modifiedEvent,
-            changes: { startAt, endAt, durationMins, moves: after },
+            equipmentTypes,
+            changes: after,
+            describedMove,
+            linkedUnits,
           }),
         })
       );
       return {
         statusCode: 200,
-        body: { reservationId: reservation.reservationId, status: "CONFIRMED", modifiedByTerminal: true, startAt, endAt, durationMins },
+        body: { reservationId: reservation.reservationId, status: "CONFIRMED", modifiedByTerminal: true, startAt, endAt, durationMins, equipmentTypes },
       };
     });
   }
@@ -525,8 +729,8 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
           },
         })),
         { Put: { TableName: RESERVATION_EVENTS_TABLE, Item: newEvent(reservation.reservationId, "DENIED", user, nowIso, { status: "DENIED", reason }) } },
-        // The cargo goes back to the TC, who can request another time.
-        ...moves.map((move) =>
+        // The cargo goes back to the TC, who can request another time. A described move named no cargo unit.
+        ...moves.filter((move) => !isDescribedMove(move)).map((move) =>
           cargoUnitBridgeUpdate(
             move.cargoUnitID,
             reservation.reservationId,
@@ -540,5 +744,5 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     });
   }
 
-  return { listReservationRequests, acceptReservation, modifyReservation, denyReservation };
+  return { listReservationRequests, acceptReservation, modifyReservation, denyReservation, listGangAvailability };
 }

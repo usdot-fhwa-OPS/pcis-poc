@@ -1,7 +1,10 @@
 const TRACK_URL = 'https://ubw4jy0m7j.execute-api.us-east-1.amazonaws.com/dev/public/track'
 
 export type TrackingCargoUnit = {
-  cargoUnitID: string
+  // null for a "Describe units" request until the terminal picks the units; quantity and description say what was asked.
+  cargoUnitID: string | null
+  quantity?: number | null
+  description?: string | null
   equipmentType: string | null
   vessel: string | null
   origin: string | null
@@ -33,6 +36,8 @@ export type TrackingResult = {
   terminal: { id: string | null; name: string | null; address: string | null }
   window: { start: string; end: string } | null
   requestedStartAt: string | null
+  // The terminal's reason when the request was denied.
+  denialReason?: string | null
   twicEscortRequired: boolean | null
   driver: { name: string | null }
   equipment: string[]

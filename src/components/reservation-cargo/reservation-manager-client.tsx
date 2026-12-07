@@ -253,9 +253,41 @@ export type EquipmentTypeOption = {
     defaultDurationMins: number,
 }
 
-export type ReservationRequestInput = {
-    preferredStartAt: string,
-    moves: { cargoUnitID: string, equipmentType: string }[]
+// The two tabs of the Reserve dialog: pick known cargo units on one Bill of Lading, or describe how many to pick up.
+// A visit uses one equipment type and one duration, however many units it covers.
+export type ReservationRequestInput =
+    | { preferredStartAt: string, equipmentType: string, cargoUnitIDs: string[] }
+    | {
+        preferredStartAt: string,
+        equipmentType: string,
+        describedUnits: { cargoUnitID: string, quantity: number, description?: string }
+    }
+
+export type UnitSelection = "SELECTED" | "DESCRIBED"
+
+// One of the TC's units on the Bill of Lading, as the Reserve dialog lists it.
+export type ReservableCargoUnit = {
+    cargoUnitID: string,
+    billOfLading: string | null,
+    vesselID: string | null,
+    weight: string | number | null,
+    weightUnit: string | null,
+    yardBlock: string | null,
+    hazmatClass: string | null,
+    containerStatus: string | null,
+    available: boolean,
+    reason: string | null
+}
+
+export type ReservableCargoUnits = {
+    cargoUnitID: string,
+    billOfLading: string | null,
+    terminalId: string | null,
+    // Units this TC already asked for on this BL with "Describe units" requests the terminal hasn't resolved.
+    describedHeld: number,
+    // How many units can go on a new visit: the available ones minus describedHeld.
+    availableCount: number,
+    units: ReservableCargoUnit[]
 }
 
 export type ReservationRequestResult = {
@@ -265,7 +297,12 @@ export type ReservationRequestResult = {
     terminalId: string,
     startAt: string,
     endAt: string,
-    durationMins: number
+    durationMins: number,
+    equipmentType: string,
+    unitSelection: UnitSelection,
+    unitCount: number,
+    billOfLading: string | null,
+    cargoUnitIDs: string[]
 }
 
 const idTokenHeaders = async () => {
@@ -294,6 +331,14 @@ export const listEquipmentTypesForCargoUnit = async (cargoUnitID: string): Promi
     return body.items as EquipmentTypeOption[];
 }
 
+export const listReservableCargoUnits = async (cargoUnitID: string): Promise<ReservableCargoUnits> => {
+    const response = await fetch(`${RESERVATIONS_API}/listReservableCargoUnits?cargoUnitID=${encodeURIComponent(cargoUnitID)}`, {
+        method: 'GET',
+        headers: await idTokenHeaders()
+    });
+    return (await readJsonOrThrow(response)) as ReservableCargoUnits;
+}
+
 export const createReservationRequest = async (request: ReservationRequestInput): Promise<ReservationRequestResult> => {
     const response = await fetch(`${RESERVATIONS_API}/createReservationRequest`, {
         method: 'PUT',
@@ -304,20 +349,34 @@ export const createReservationRequest = async (request: ReservationRequestInput)
 }
 
 // I-4: terminal review. These routes are for Terminal Operators of the reservation's terminal.
+// One cargo unit on a requested visit (I-4 review).
 export type ReviewMove = {
     moveId: string,
     sequence: number,
     cargoUnitID: string,
     moveType: string,
-    equipmentType: string,
-    equipmentLabel: string,
-    durationMins: number,
+    billOfLading?: string | null,
     vesselID?: string,
     origin?: string,
+    weight?: string | number | null,
+    weightUnit?: string | null,
+    yardBlock?: string | null,
+    hazmatClass?: string | null,
     bcoName?: string,
     bcoEmail?: string,
     transopName?: string,
     transopEmail?: string
+}
+
+export type VisitEquipment = { equipmentType: string, label: string }
+
+// A "Describe units" request: the TO picks `quantity` of the available candidates when accepting.
+export type DescribedUnitsForReview = {
+    moveId: string,
+    quantity: number,
+    description: string | null,
+    billOfLading: string,
+    candidates: (ReservableCargoUnit & { bcoName: string | null, origin: string | null })[]
 }
 
 export type ReservationForReview = {
@@ -328,11 +387,21 @@ export type ReservationForReview = {
     preferredStartAt: string,
     startAt: string,
     endAt: string,
+    // One duration and one or more equipment types for the whole visit.
     durationMins: number,
+    equipment: VisitEquipment[],
+    unitSelection: UnitSelection,
+    unitCount: number,
+    billOfLading: string | null,
+    cargoOwnerEmails: string[],
     requestingUserEmail: string,
     requestingUserName?: string,
     createdAt: string,
-    moves: ReviewMove[]
+    // Empty for a "Describe units" request until the TO picks the units.
+    moves: ReviewMove[],
+    describedUnits: DescribedUnitsForReview | null,
+    // Gangs with an outage during the requested window: gangId -> "Maintenance, 2026-12-02 08:00 to 12:00".
+    offlineGangs: Record<string, string>
 }
 
 export type GangOption = {
@@ -340,8 +409,6 @@ export type GangOption = {
     name: string,
     equipmentTypes: string[]
 }
-
-export type GangAssignment = { moveId: string, gangId: string }
 
 export type ReservationRequestsResult = {
     items: ReservationForReview[],
@@ -358,22 +425,37 @@ export const listReservationRequests = async (): Promise<ReservationRequestsResu
     return { items: body.items as ReservationForReview[], gangs: (body.gangs || {}) as Record<string, GangOption[]> };
 }
 
-export const acceptReservation = async (reservationId: string, twicEscortRequired: boolean, gangAssignments: GangAssignment[]) => {
+// Which gangs are offline (outages) at any point in [startAt, endAt). Used when Modify changes the time.
+export const listGangAvailability = async (terminalId: string, startAt: string, endAt: string): Promise<Record<string, string>> => {
+    const query = new URLSearchParams({ terminalId, startAt, endAt });
+    const response = await fetch(`${RESERVATIONS_API}/listGangAvailability?${query}`, {
+        method: 'GET',
+        headers: await idTokenHeaders()
+    });
+    const body = await readJsonOrThrow(response);
+    return (body.offlineGangs || {}) as Record<string, string>;
+}
+
+// Approve as requested. Gangs are for the whole visit (one or more). cargoUnitIDs: the units picked for a
+// "Describe units" request (exactly the number asked).
+export const acceptReservation = async (request: { reservationId: string, gangIds: string[], cargoUnitIDs?: string[] }) => {
     const response = await fetch(`${RESERVATIONS_API}/acceptReservation`, {
         method: 'POST',
         headers: await idTokenHeaders(),
-        body: JSON.stringify({ reservationId, twicEscortRequired, gangAssignments })
+        body: JSON.stringify(request)
     });
     return readJsonOrThrow(response);
 }
 
+// Approve with changes. durationMins is required when there's more than one equipment type; with one type it
+// defaults to that type's duration.
 export const modifyReservation = async (request: {
     reservationId: string,
     startAt: string,
-    // durationMins overrides the equipment type's default for that move.
-    moves: { moveId: string, equipmentType: string, durationMins: number }[],
-    twicEscortRequired: boolean,
-    gangAssignments: GangAssignment[]
+    equipmentTypes: string[],
+    durationMins?: number,
+    gangIds: string[],
+    cargoUnitIDs?: string[]
 }) => {
     const response = await fetch(`${RESERVATIONS_API}/modifyReservation`, {
         method: 'POST',

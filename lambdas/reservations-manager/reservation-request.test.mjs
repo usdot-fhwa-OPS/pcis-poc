@@ -33,6 +33,10 @@ class FakeDb {
       const item = this.tables[input.TableName].get(this.key(input.TableName, input.Key));
       return { Item: item && structuredClone(item) };
     }
+    if (name === "QueryCommand" && input.IndexName === "GSI_billOfLading") {
+      const bl = input.ExpressionAttributeValues[":bl"];
+      return { Items: [...this.tables[input.TableName].values()].filter((i) => i.billOfLading === bl) };
+    }
     if (name === "QueryCommand" && input.IndexName === "GSI_cargoUnitID") {
       const c = input.ExpressionAttributeValues[":c"];
       return { Items: [...this.tables.ReservationMoves.values()].filter((m) => m.cargoUnitID === c) };
@@ -80,6 +84,16 @@ function setup({ claims = TC } = {}) {
     cargoUnitID: "HLCU-2", terminalID: "NNMT", transopEmail: "tc@example.com", bcoEmail: "bco@example.com",
     reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
   });
+  // Same BL: one of this TC's units that's still on the ship, and one assigned to another TC (never listed).
+  db.put("CargoUnits", {
+    cargoUnitID: "HLCU-3", terminalID: "NNMT", transopEmail: "tc@example.com", bcoEmail: "bco@example.com",
+    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Ship", holds: {},
+  });
+  db.put("CargoUnits", {
+    cargoUnitID: "HLCU-9", terminalID: "NNMT", transopEmail: "other@example.com", bcoEmail: "bco@example.com",
+    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
+  });
+  for (const id of ["HLCU-1", "HLCU-2", "HLCU-3", "HLCU-9"]) db.tables.CargoUnits.get(id).billOfLading = "BL-1";
   db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#FORKLIFT", record: { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, active: true } });
   db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#HEAVY_LIFT_CRANE", record: { equipmentType: "HEAVY_LIFT_CRANE", label: "Heavy-Lift Crane", defaultDurationMins: 180, active: true } });
   db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#CRANE", record: { equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: false } });
@@ -134,6 +148,8 @@ describe("createReservationRequest", () => {
     assert.match(res.body.confirmationCode, /^PCIS-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
     assert.equal(res.body.durationMins, 180);
     assert.equal(res.body.endAt, "2026-11-20T17:00:00.000Z");
+    assert.equal(res.body.unitSelection, "SELECTED");
+    assert.deepEqual(res.body.cargoUnitIDs, ["HLCU-1"]);
 
     const reservation = ctx.db.tables.Reservations.get(res.body.reservationId);
     assert.equal(reservation.status, "REQUESTED");
@@ -141,11 +157,18 @@ describe("createReservationRequest", () => {
     assert.equal(reservation.requestingUserEmail, "tc@example.com");
     assert.equal(reservation.executingUserEmail, "tc@example.com");
     assert.deepEqual(reservation.cargoOwnerEmails, ["bco@example.com"]);
+    assert.equal(reservation.equipmentType, "HEAVY_LIFT_CRANE");
+    assert.equal(reservation.durationMins, 180);
+    assert.equal(reservation.unitCount, 1);
+    assert.equal(reservation.billOfLading, "BL-1");
+    assert.equal(reservation.twicEscortRequired, true, "TWIC is always required");
 
     const moves = [...ctx.db.tables.ReservationMoves.values()];
     assert.equal(moves.length, 1);
     assert.equal(moves[0].sequence, 1);
-    assert.equal(moves[0].durationMins, 180);
+    assert.equal(moves[0].durationMins, undefined, "the visit has one duration, kept on the reservation");
+    assert.equal(moves[0].equipmentType, "HEAVY_LIFT_CRANE");
+    assert.equal(moves[0].billOfLading, "BL-1");
     assert.equal(moves[0].moveType, "PICKUP");
 
     const events = [...ctx.db.tables.ReservationEvents.values()];
@@ -159,17 +182,38 @@ describe("createReservationRequest", () => {
     assert.equal(unit.reservationId, res.body.reservationId);
   });
 
-  test("a two-unit visit sums the durations and keeps the moves in order", async () => {
+  test("a two-unit visit has one equipment type and one duration, and keeps the moves in order", async () => {
     const res = await ctx.routes.createReservationRequest(
-      createEvent(validBody({ moves: [
-        { cargoUnitID: "HLCU-1", equipmentType: "FORKLIFT" },
-        { cargoUnitID: "HLCU-2", equipmentType: "HEAVY_LIFT_CRANE" },
-      ] }))
+      createEvent({ preferredStartAt: "2026-11-20T14:00:00.000Z", equipmentType: "FORKLIFT", cargoUnitIDs: ["HLCU-2", "HLCU-1"] })
     );
-    assert.equal(res.statusCode, 201);
-    assert.equal(res.body.durationMins, 240);
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.equal(res.body.durationMins, 60);
+    assert.equal(res.body.unitCount, 2);
     const moves = [...ctx.db.tables.ReservationMoves.values()].sort((a, b) => a.sequence - b.sequence);
-    assert.deepEqual(moves.map((m) => [m.cargoUnitID, m.sequence]), [["HLCU-1", 1], ["HLCU-2", 2]]);
+    assert.deepEqual(moves.map((m) => [m.cargoUnitID, m.sequence, m.equipmentType]), [["HLCU-2", 1, "FORKLIFT"], ["HLCU-1", 2, "FORKLIFT"]]);
+    assert.equal(ctx.db.transactions[0].filter((op) => op.Update).length, 2, "both units get the bridge update");
+  });
+
+  test("the older moves[] body still works, but only with one equipment type", async () => {
+    const ok = await ctx.routes.createReservationRequest(
+      createEvent(validBody({ moves: [{ cargoUnitID: "HLCU-1", equipmentType: "FORKLIFT" }, { cargoUnitID: "HLCU-2", equipmentType: "FORKLIFT" }] }))
+    );
+    assert.equal(ok.statusCode, 201);
+    assert.equal(ok.body.durationMins, 60);
+    const c = setup();
+    const mixed = await c.routes.createReservationRequest(
+      createEvent(validBody({ moves: [{ cargoUnitID: "HLCU-1", equipmentType: "FORKLIFT" }, { cargoUnitID: "HLCU-2", equipmentType: "HEAVY_LIFT_CRANE" }] }))
+    );
+    assert.equal(mixed.statusCode, 400);
+  });
+
+  test("units on different Bills of Lading can't share a visit", async () => {
+    ctx.db.tables.CargoUnits.get("HLCU-2").billOfLading = "BL-2";
+    const res = await ctx.routes.createReservationRequest(
+      createEvent({ preferredStartAt: "2026-11-20T14:00:00.000Z", equipmentType: "FORKLIFT", cargoUnitIDs: ["HLCU-1", "HLCU-2"] })
+    );
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /same Bill of Lading/);
   });
 
   test("ignores any duration sent by the client", async () => {
@@ -274,5 +318,151 @@ describe("helpers", () => {
     assert.equal(hasActiveHolds({ customs: false }), false);
     assert.equal(hasActiveHolds({ customs: true }), true);
     assert.equal(hasActiveHolds(["CUSTOMS"]), true);
+  });
+});
+
+describe("listReservableCargoUnits", () => {
+  const list = (routes, cargoUnitID = "HLCU-1") =>
+    routes.listReservableCargoUnits(authed({ queryStringParameters: { cargoUnitID } }));
+
+  test("lists the TC's own units on the BL, each with whether it can be picked and why not", async () => {
+    const { routes } = setup();
+    const res = await list(routes);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.billOfLading, "BL-1");
+    assert.equal(res.body.terminalId, "NNMT");
+    assert.deepEqual(
+      res.body.units.map((u) => [u.cargoUnitID, u.available, u.reason]),
+      [["HLCU-1", true, null], ["HLCU-2", true, null], ["HLCU-3", false, "Still on the ship"]]
+    );
+    assert.equal(res.body.availableCount, 2);
+    assert.equal(res.body.units.some((u) => u.cargoUnitID === "HLCU-9"), false, "another TC's unit is never listed");
+  });
+
+  test("a unit already on a visit shows its confirmation code as the reason", async () => {
+    const { db, routes } = setup();
+    db.put("Reservations", { reservationId: "R0", confirmationCode: "PCIS-AAAA-BBBB", status: "CONFIRMED" });
+    db.put("ReservationMoves", { moveId: "M0", reservationId: "R0", cargoUnitID: "HLCU-2" });
+    const res = await list(routes);
+    assert.equal(res.body.units.find((u) => u.cargoUnitID === "HLCU-2").reason, "Already reserved (PCIS-AAAA-BBBB)");
+    assert.equal(res.body.availableCount, 1);
+  });
+
+  test("a unit without a BL lists only itself", async () => {
+    const { db, routes } = setup();
+    delete db.tables.CargoUnits.get("HLCU-1").billOfLading;
+    const res = await list(routes);
+    assert.equal(res.body.billOfLading, null);
+    assert.deepEqual(res.body.units.map((u) => u.cargoUnitID), ["HLCU-1"]);
+  });
+
+  test("only the assigned TC can list, and only TCs", async () => {
+    assert.equal((await list(setup({ claims: { ...TC, email: "other@example.com" } }).routes)).statusCode, 403);
+    assert.equal((await list(setup({ claims: { ...TC, "custom:role": "Terminal Operator" } }).routes)).statusCode, 403);
+    assert.equal((await list(setup().routes, "NOPE")).statusCode, 404);
+  });
+});
+
+describe("createReservationRequest: Describe units", () => {
+  const describeBody = (over = {}) => ({
+    preferredStartAt: "2026-11-20T14:00:00.000Z",
+    equipmentType: "FORKLIFT",
+    describedUnits: { cargoUnitID: "HLCU-1", quantity: 2, description: "  2 crates, about 2,000 lb each  " },
+    ...over,
+  });
+
+  test("creates one move with the BL, quantity and description, no cargo unit, and no CargoUnits update", async () => {
+    const { db, routes } = setup();
+    const res = await routes.createReservationRequest(createEvent(describeBody()));
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.equal(res.body.unitSelection, "DESCRIBED");
+    assert.equal(res.body.unitCount, 2);
+    assert.equal(res.body.durationMins, 60, "one duration for the visit, not 60 x 2");
+    assert.deepEqual(res.body.cargoUnitIDs, []);
+
+    const moves = [...db.tables.ReservationMoves.values()];
+    assert.equal(moves.length, 1);
+    assert.equal(moves[0].cargoUnitID, undefined);
+    assert.equal(moves[0].billOfLading, "BL-1");
+    assert.equal(moves[0].quantity, 2);
+    assert.equal(moves[0].description, "2 crates, about 2,000 lb each");
+
+    const reservation = db.tables.Reservations.get(res.body.reservationId);
+    assert.equal(reservation.unitSelection, "DESCRIBED");
+    assert.deepEqual(reservation.cargoOwnerEmails, ["bco@example.com"]);
+    assert.equal(db.transactions[0].some((op) => op.Update), false);
+    assert.equal(db.tables.CargoUnits.get("HLCU-1").reservationStatus, ACCEPTED_STATUS);
+  });
+
+  test("the description is optional ('any 2')", async () => {
+    const { db, routes } = setup();
+    const res = await routes.createReservationRequest(createEvent(describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 2 } })));
+    assert.equal(res.statusCode, 201);
+    assert.equal([...db.tables.ReservationMoves.values()][0].description, undefined);
+  });
+
+  test("the quantity can't exceed the free units on the BL (HLCU-3 is still on the ship)", async () => {
+    const { db, routes } = setup();
+    const res = await routes.createReservationRequest(createEvent(describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 3 } })));
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /Only 2 unit/);
+    assert.equal(db.transactions.length, 0);
+  });
+
+  test("a pending described request holds its units: a second one, or selecting units on top, is capped", async () => {
+    const { routes } = setup();
+    assert.equal((await routes.createReservationRequest(createEvent(describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 1 } })))).statusCode, 201);
+
+    const listed = await routes.listReservableCargoUnits(authed({ queryStringParameters: { cargoUnitID: "HLCU-1" } }));
+    assert.equal(listed.body.describedHeld, 1);
+    assert.equal(listed.body.availableCount, 1);
+
+    const second = await routes.createReservationRequest(createEvent(describeBody({ describedUnits: { cargoUnitID: "HLCU-2", quantity: 2 } })));
+    assert.equal(second.statusCode, 409);
+
+    const both = await routes.createReservationRequest(
+      createEvent({ preferredStartAt: "2026-11-20T14:00:00.000Z", equipmentType: "FORKLIFT", cargoUnitIDs: ["HLCU-1", "HLCU-2"] })
+    );
+    assert.equal(both.statusCode, 409);
+    assert.match(both.body.message, /already requested as described units/);
+
+    const one = await routes.createReservationRequest(
+      createEvent({ preferredStartAt: "2026-11-20T14:00:00.000Z", equipmentType: "FORKLIFT", cargoUnitIDs: ["HLCU-2"] })
+    );
+    assert.equal(one.statusCode, 201, JSON.stringify(one.body));
+  });
+
+  test("a denied or cancelled described request frees its units again", async () => {
+    const { db, routes } = setup();
+    const first = await routes.createReservationRequest(createEvent(describeBody()));
+    db.tables.Reservations.get(first.body.reservationId).status = "DENIED";
+    const again = await routes.createReservationRequest(createEvent(describeBody()));
+    assert.equal(again.statusCode, 201);
+  });
+
+  const rejections = [
+    ["both tabs at once", describeBody({ cargoUnitIDs: ["HLCU-1"] }), 400],
+    ["a zero quantity", describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 0 } }), 400],
+    ["a fractional quantity", describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 1.5 } }), 400],
+    ["a quantity over 10", describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 11 } }), 400],
+    ["a description over 500 characters", describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 1, description: "x".repeat(501) } }), 400],
+    ["no starting cargo unit", describeBody({ describedUnits: { quantity: 1 } }), 400],
+    ["another TC's unit", describeBody({ describedUnits: { cargoUnitID: "HLCU-9", quantity: 1 } }), 403],
+    ["no equipment type", describeBody({ equipmentType: undefined }), 400],
+  ];
+  for (const [label, body, status] of rejections) {
+    test(`rejects ${label} (${status})`, async () => {
+      const { db, routes } = setup();
+      const res = await routes.createReservationRequest(createEvent(body));
+      assert.equal(res.statusCode, status, JSON.stringify(res.body));
+      assert.equal(db.transactions.length, 0);
+    });
+  }
+
+  test("a unit with no BL can't be described", async () => {
+    const { db, routes } = setup();
+    delete db.tables.CargoUnits.get("HLCU-1").billOfLading;
+    const res = await routes.createReservationRequest(createEvent(describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 1 } })));
+    assert.equal(res.statusCode, 422);
   });
 });
