@@ -67,7 +67,8 @@ export const saveCargoUnit = async (cargoUnit:any): Promise<string> => {
     const result = await response.json();
     if (!response.ok) {
         console.error("saveCargoUnit failed:", response.status, result);
-        throw new Error(`saveCargoUnit failed (${response.status})`);
+        // The server's message says why (e.g. the unit is on an active reservation, so it can't be unassigned).
+        throw new Error(result?.message || `saveCargoUnit failed (${response.status})`);
     }
     return result;
 }

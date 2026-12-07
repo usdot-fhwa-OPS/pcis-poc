@@ -9,6 +9,7 @@ import {
   TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { AdminGetUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
+import { reservationGuardMessage } from "./reservation-guard.mjs";
 
 
 const CARGO_UNITS_TABLE = process.env.CARGO_UNITS_TABLE || "CargoUnits";
@@ -809,7 +810,7 @@ export function withAssignmentStatus({ assignmentStatus: _fromClient, ...record 
   return assignmentStatus ? { ...record, assignmentStatus } : record;
 }
 
-async function saveCargoUnit(event) {
+async function saveCargoUnit(event, cognitoGroups) {
   const body = event.body
   if (!body) return response(400, { message: "Cargo Unit is required" });
   const nowIso = new Date().toISOString();
@@ -823,6 +824,11 @@ async function saveCargoUnit(event) {
   );
   let existingRecItem = existingRec.Item; 
   if (existingRecItem) {
+    // A unit on an active reservation stays with its Transportation Coordinator (see reservation-guard.mjs).
+    const guardMessage = await reservationGuardMessage(dynamo, existingRecItem, { ...existingRecItem, ...record }, {
+      isTerminalOperator: Array.isArray(cognitoGroups) && isTerminalOperator(cognitoGroups),
+    })
+    if (guardMessage) return response(409, { message: guardMessage })
     existingRecItem.updatedAt = nowIso;
     existingRecItem.createdAt = existingRec.Item.createdAt;
     Object.keys(record).forEach(key => {
@@ -905,7 +911,7 @@ export const handler = async (event) => {
       case "GET /list":
         return await listCargoUnits(event, cognitoGroups, userAttributes);
       case "PUT /saveCargoUnit":
-        return await saveCargoUnit(event);
+        return await saveCargoUnit(event, cognitoGroups);
       case "GET /getBookingsAmount":
         return await getBookingsAmount(event);
       case "GET /fetchTransOpBookings":
@@ -939,7 +945,7 @@ export const handler = async (event) => {
       
         
       case "PUT /cargoUnits/{cargoUnitID}":
-        return await saveCargoUnit(event);
+        return await saveCargoUnit(event, cognitoGroups);
       default:
         return response(404, { message: `Unsupported route: ${routeKey}` });
     }

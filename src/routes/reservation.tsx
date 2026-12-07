@@ -343,7 +343,7 @@ function RouteComponent() {
       return true;
     } catch (error) {
       console.error("Error updating container status:", error);
-      toast.error("Error assigning Transportation Coordinator. Please try again.");
+      toast.error((error as Error).message || "Error assigning Transportation Coordinator. Please try again.");
       return false; // Explicitly return false when the update fails
     }
   }

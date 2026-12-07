@@ -382,6 +382,7 @@ function Index() {
           await fetchContainers();
         } catch (error) {
           console.error('Error updating cargo unit status:', error);
+          toast.error((error as Error).message || "The cargo unit couldn't be updated. Please try again.");
         }
       }
     
