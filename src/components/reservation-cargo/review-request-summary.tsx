@@ -1,5 +1,23 @@
+import { TriangleAlert } from "lucide-react";
 import { ReservationForReview } from "./reservation-manager-client";
 import { equipmentLabel, formatDuration, formatReservationTime } from "./reservation-format";
+
+// Why a request can only be denied: its units can no longer go on this visit. Nothing when there's no problem.
+export function UnitProblemsNote({ reservation }: { reservation: ReservationForReview }) {
+  const problems = reservation.unitProblems ?? [];
+  if (problems.length === 0) return null;
+  return (
+    <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+      <TriangleAlert className="size-4 shrink-0 mt-0.5" />
+      <div>
+        {problems.map((p) => (
+          <p key={p}>{p}</p>
+        ))}
+        <p className="mt-1">This request can only be denied. The Transportation Coordinator can request again once the cargo is theirs.</p>
+      </div>
+    </div>
+  );
+}
 
 // What the Transportation Coordinator asked for, shown at the top of the Accept and Modify dialogs.
 export function ReviewRequestSummary({ reservation }: { reservation: ReservationForReview }) {

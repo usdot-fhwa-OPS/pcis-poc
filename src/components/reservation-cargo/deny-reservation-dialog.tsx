@@ -59,8 +59,10 @@ export function DenyReservationDialog({ reservation, onClose, onDone }: DenyRese
                   Deny reservation {reservation.confirmationCode} for {cargoUnitsLabel(reservation)}?
                 </p>
                 <p className="text-gray-600">
-                  Requested for {formatReservationTime(reservation.startAt)}. The cargo goes back to the Transportation
-                  Coordinator, who can request another time.
+                  Requested for {formatReservationTime(reservation.startAt)}.{" "}
+                  {reservation.unitProblems?.length
+                    ? `${reservation.unitProblems.join(" ")} Tell the Transportation Coordinator why in the reason below.`
+                    : "The cargo goes back to the Transportation Coordinator, who can request another time."}
                 </p>
               </div>
             </div>

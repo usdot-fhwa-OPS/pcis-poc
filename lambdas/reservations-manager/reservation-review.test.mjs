@@ -22,14 +22,36 @@ class FakeDb {
   resolve(name, names) {
     return names?.[name] ?? name;
   }
+  // Understands "a = :b", "NOT (a IN (:x, :y))", AND, OR and parentheses: enough for the conditions used here.
   check(item, expr, names, values) {
     if (!expr) return true;
-    return expr.split(" AND ").every((clause) => {
-      const notIn = clause.match(/^NOT \((\w+) IN \(([^)]*)\)\)$/);
+    const splitTop = (e, sep) => {
+      const parts = [];
+      let depth = 0;
+      let last = 0;
+      for (let i = 0; i < e.length; i++) {
+        if (e[i] === "(") depth++;
+        else if (e[i] === ")") depth--;
+        else if (depth === 0 && e.startsWith(sep, i)) {
+          parts.push(e.slice(last, i));
+          last = i + sep.length;
+        }
+      }
+      return [...parts, e.slice(last)];
+    };
+    const evaluate = (e) => {
+      e = e.trim();
+      const ands = splitTop(e, " AND ");
+      if (ands.length > 1) return ands.every(evaluate);
+      const ors = splitTop(e, " OR ");
+      if (ors.length > 1) return ors.some(evaluate);
+      if (e.startsWith("(") && splitTop(e.slice(1, -1), ")").length === 1) return evaluate(e.slice(1, -1));
+      const notIn = e.match(/^NOT \((\w+) IN \(([^)]*)\)\)$/);
       if (notIn) return !notIn[2].split(", ").map((k) => values[k]).includes(item?.[notIn[1]]);
-      const [field, value] = clause.split(" = ").map((s) => s.trim());
+      const [field, value] = e.split(" = ").map((x) => x.trim());
       return item?.[this.resolve(field, names)] === values[value];
-    });
+    };
+    return evaluate(expr);
   }
   async send(cmd) {
     const name = cmd.constructor.name;
@@ -61,14 +83,17 @@ class FakeDb {
     }
     if (name === "TransactWriteCommand") {
       // All conditions first, then all writes, like a real transaction.
-      for (const op of input.TransactItems) {
+      const reasons = input.TransactItems.map((op) => {
         const u = op.Update || op.Put || op.Delete;
         const existing = op.Put ? undefined : this.tables[u.TableName].get(this.id(u.TableName, u.Key));
-        if (!op.Put && !this.check(existing, u.ConditionExpression, u.ExpressionAttributeNames, u.ExpressionAttributeValues)) {
-          const err = new Error("Transaction cancelled");
-          err.name = "TransactionCanceledException";
-          throw err;
-        }
+        const ok = op.Put || this.check(existing, u.ConditionExpression, u.ExpressionAttributeNames, u.ExpressionAttributeValues);
+        return { Code: ok ? "None" : "ConditionalCheckFailed" };
+      });
+      if (reasons.some((r) => r.Code !== "None")) {
+        const err = new Error("Transaction cancelled");
+        err.name = "TransactionCanceledException";
+        err.CancellationReasons = reasons;
+        throw err;
       }
       this.lastTransaction = input.TransactItems;
       for (const op of input.TransactItems) {
@@ -119,8 +144,8 @@ function setup({ claims = TO } = {}) {
     });
   }
   db.put("CargoUnits", {
-    cargoUnitID: "CU-1", vesselID: "1001", bcoName: "BCO", transopName: "TC", transopEmail: "tc@example.com",
-    reservationStatus: LEGACY_REQUESTED_STATUS, reservationId: "R1", reservationDate: "11/20/2026", reservationTime: "09:00 AM",
+    cargoUnitID: "CU-1", vesselID: "1001", terminalID: "NNMT", bcoName: "BCO", transopName: "TC", transopEmail: "tc@example.com",
+    assignmentStatus: "ACCEPTED", reservationStatus: LEGACY_REQUESTED_STATUS, reservationId: "R1", reservationDate: "11/20/2026", reservationTime: "09:00 AM",
   });
   db.put("Reservations", { reservationId: "R2", status: "REQUESTED", terminalId: "PORTX", startAt: "2026-11-21T14:00:00.000Z" });
   db.put("TerminalResources", { terminalId: "NNMT", sk: "GANG#G1", record: { entityType: "GANG", gangId: "G1", name: "GANG F", equipmentType: ["FORKLIFT"], active: true } });
@@ -181,6 +206,16 @@ describe("listReservationRequests", () => {
     assert.deepEqual(r1.equipment, [{ equipmentType: "FORKLIFT", label: "Forklift" }]);
   });
 
+  test("flags a request whose unit the BCO has since unassigned, so the TO knows to deny it", async () => {
+    const { db, routes } = setup();
+    let r1 = (await getList(routes)).body.items[0];
+    assert.deepEqual(r1.unitProblems, []);
+    Object.assign(db.tables.CargoUnits.get("CU-1"), { assignmentStatus: "UNASSIGNED", reservationStatus: "unassigned" });
+    db.tables.Reservations.get("R1").requestingUserName = "Robert Brown";
+    r1 = (await getList(routes)).body.items[0];
+    assert.deepEqual(r1.unitProblems, ["Cargo unit CU-1 is no longer assigned to Robert Brown."]);
+  });
+
   test("refuses non-TOs and TOs without a terminal", async () => {
     let { routes } = setup({ claims: { ...TO, "custom:role": "Trucking Operator" } });
     assert.equal((await getList(routes)).statusCode, 403);
@@ -239,13 +274,71 @@ describe("acceptReservation", () => {
     assert.equal((await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS }))).statusCode, 409);
   });
 
-  test("returns 409 and writes nothing if the cargo unit no longer matches", async () => {
+  test("accepts a unit the BCO unassigned and gave back to the same TC, and restores its visit fields", async () => {
     const { db, routes } = setup();
-    db.tables.CargoUnits.get("CU-1").reservationStatus = ACCEPTED_STATUS;
+    Object.assign(db.tables.CargoUnits.get("CU-1"), { reservationStatus: ACCEPTED_STATUS });
+    delete db.tables.CargoUnits.get("CU-1").reservationDate;
+    const res = await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS }));
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    const unit = db.tables.CargoUnits.get("CU-1");
+    assert.equal(unit.reservationStatus, LEGACY_CONFIRMED_STATUS);
+    assert.equal(unit.reservationId, "R1");
+    assert.equal(unit.reservationDate, "11/20/2026");
+  });
+
+  test("a unit no longer assigned to the requester: 409 that names it, nothing written", async () => {
+    for (const change of [
+      { assignmentStatus: "UNASSIGNED", reservationStatus: "unassigned", transopEmail: undefined },
+      { transopEmail: "someone-else@example.com" },
+      { assignmentStatus: "PENDING" },
+    ]) {
+      const { db, routes } = setup();
+      Object.assign(db.tables.CargoUnits.get("CU-1"), change);
+      const res = await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS }));
+      assert.equal(res.statusCode, 409, JSON.stringify(change));
+      assert.match(res.body.message, /CU-1 is no longer assigned to tc@example\.com\. This request can only be denied\./);
+      assert.equal(db.tables.Reservations.get("R1").status, "REQUESTED");
+      assert.equal(events(db).length, 0);
+    }
+  });
+
+  test("the requester's email may differ in case", async () => {
+    const { db, routes } = setup();
+    db.tables.CargoUnits.get("CU-1").transopEmail = "TC@Example.com";
+    assert.equal((await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS }))).statusCode, 200);
+  });
+
+  test("a unit already on another visit: 409", async () => {
+    const { db, routes } = setup();
+    Object.assign(db.tables.CargoUnits.get("CU-1"), { reservationStatus: LEGACY_CONFIRMED_STATUS, reservationId: "OTHER" });
     const res = await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS }));
     assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /already on another visit/);
+  });
+
+  test("a unit that changes between the check and the write: 409 that names the unit", async () => {
+    const { db, routes } = setup();
+    const send = db.send.bind(db);
+    db.send = async (cmd) => {
+      if (cmd.constructor.name === "TransactWriteCommand") db.tables.CargoUnits.get("CU-1").assignmentStatus = "UNASSIGNED";
+      return send(cmd);
+    };
+    const res = await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS }));
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /Cargo unit CU-1 changed while you were reviewing/);
     assert.equal(db.tables.Reservations.get("R1").status, "REQUESTED");
-    assert.equal(events(db).length, 0);
+  });
+
+  test("someone else reviewing it between the read and the write: 409 that says so", async () => {
+    const { db, routes } = setup();
+    const send = db.send.bind(db);
+    db.send = async (cmd) => {
+      if (cmd.constructor.name === "TransactWriteCommand") db.tables.Reservations.get("R1").status = "DENIED";
+      return send(cmd);
+    };
+    const res = await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS }));
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /Someone else already reviewed this request/);
   });
 });
 
@@ -317,6 +410,15 @@ describe("modifyReservation", () => {
     const unit = db.tables.CargoUnits.get("CU-1");
     assert.equal(unit.reservationStatus, LEGACY_CONFIRMED_STATUS);
     assert.equal(unit.reservationTime, "01:00 PM");
+  });
+
+  test("a unit no longer assigned to the requester: 409, nothing written", async () => {
+    const { db, routes } = setup();
+    Object.assign(db.tables.CargoUnits.get("CU-1"), { assignmentStatus: "UNASSIGNED", reservationStatus: "unassigned" });
+    const res = await modify(routes, { startAt: "2026-11-20T18:00:00.000Z" });
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /no longer assigned/);
+    assert.equal(db.tables.Reservations.get("R1").status, "REQUESTED");
   });
 
   test("adding a second equipment type needs a duration the TO enters", async () => {
@@ -403,6 +505,28 @@ describe("denyReservation", () => {
     assert.equal(unit.reservationId, undefined);
     assert.equal(unit.reservationDate, undefined);
     assert.equal(unit.transopEmail, "tc@example.com", "the TC keeps the cargo");
+  });
+
+  test("a unit the BCO has since unassigned keeps its status: only this request's leftovers are cleared", async () => {
+    const { db, routes } = setup();
+    Object.assign(db.tables.CargoUnits.get("CU-1"), { assignmentStatus: "UNASSIGNED", reservationStatus: "unassigned", transopEmail: undefined });
+    const res = await routes.denyReservation(post({ reservationId: "R1", reason: "The unit was unassigned" }));
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(db.tables.Reservations.get("R1").status, "DENIED");
+    const unit = db.tables.CargoUnits.get("CU-1");
+    assert.equal(unit.reservationStatus, "unassigned");
+    assert.equal(unit.assignmentStatus, "UNASSIGNED");
+    assert.equal(unit.reservationId, undefined);
+    assert.equal(unit.reservationDate, undefined);
+  });
+
+  test("a unit that has moved on to another visit isn't touched", async () => {
+    const { db, routes } = setup();
+    Object.assign(db.tables.CargoUnits.get("CU-1"), { reservationStatus: LEGACY_CONFIRMED_STATUS, reservationId: "OTHER" });
+    const before = structuredClone(db.tables.CargoUnits.get("CU-1"));
+    const res = await routes.denyReservation(post({ reservationId: "R1", reason: "Stale" }));
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(db.tables.CargoUnits.get("CU-1"), before);
   });
 
   test("a 'Describe units' request can be denied; it touched no cargo unit", async () => {

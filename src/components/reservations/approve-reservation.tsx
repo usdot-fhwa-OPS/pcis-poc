@@ -7,7 +7,7 @@ import { acceptReservation, GangOption, ReservationForReview } from "../reservat
 import { GangMultiSelect } from "../reservation-cargo/gang-select";
 import { DescribedUnitPicker } from "../reservation-cargo/described-unit-picker";
 import { formatReservationTime } from "../reservation-cargo/reservation-format";
-import { ReviewRequestSummary } from "../reservation-cargo/review-request-summary";
+import { ReviewRequestSummary, UnitProblemsNote } from "../reservation-cargo/review-request-summary";
 
 type AcceptReservationDialogProps = {
   reservation: ReservationForReview | null;
@@ -42,7 +42,8 @@ function AcceptForm({
 
   const described = reservation.describedUnits;
   const unitsPicked = !described || cargoUnitIDs.length === described.quantity;
-  const canAccept = gangIds.length > 0 && unitsPicked && !isSubmitting;
+  const stale = (reservation.unitProblems?.length ?? 0) > 0;
+  const canAccept = gangIds.length > 0 && unitsPicked && !stale && !isSubmitting;
 
   async function handleAccept() {
     if (!canAccept) return;
@@ -78,6 +79,7 @@ function AcceptForm({
           </p>
         </div>
 
+        <UnitProblemsNote reservation={reservation} />
         <ReviewRequestSummary reservation={reservation} />
 
         {described && <DescribedUnitPicker described={described} value={cargoUnitIDs} onChange={setCargoUnitIDs} />}

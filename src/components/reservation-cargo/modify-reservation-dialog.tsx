@@ -17,7 +17,7 @@ import {
   ReservationForReview,
 } from "./reservation-manager-client";
 import { equipmentLabel, formatDuration, formatReservationTime } from "./reservation-format";
-import { ReviewRequestSummary } from "./review-request-summary";
+import { ReviewRequestSummary, UnitProblemsNote } from "./review-request-summary";
 
 const MAX_DURATION_MINS = 1440;
 const MAX_EQUIPMENT_TYPES = 5;
@@ -146,6 +146,7 @@ function ModifyForm({
     changes.length > 0 &&
     gangIds.length > 0 &&
     unitsPicked &&
+    !reservation.unitProblems?.length &&
     !isCheckingGangs &&
     !isSubmitting;
 
@@ -182,6 +183,7 @@ function ModifyForm({
       </DialogHeader>
 
       <div className="grid gap-5 py-2 min-h-0 overflow-y-auto">
+        <UnitProblemsNote reservation={reservation} />
         <ReviewRequestSummary reservation={reservation} />
 
         <div className="flex items-center gap-3">

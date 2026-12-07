@@ -28,13 +28,13 @@ import {
   createUnitAvailability,
   HttpError,
   legacyDateTime,
+  sameEmail,
   isUsableEquipment,
   toEquipmentOption,
   toReservableUnitView,
   ACCEPTED_STATUS,
   ASSIGNMENT_ACCEPTED,
   DESCRIBED_UNITS,
-  LEGACY_REQUESTED_STATUS,
   LEGACY_VISIT_STATUSES,
   PAST_TOLERANCE_MS,
   SELECTED_UNITS,
@@ -76,6 +76,21 @@ export function visitEquipmentTypes(reservation, moves) {
 
 // A "Describe units" move: a number of units on a BL, no cargo unit yet.
 export const isDescribedMove = (move) => !move.cargoUnitID;
+
+// Why a requested unit can no longer go on this visit, or null. The BCO can unassign or reassign a unit after the TC
+// asked for it, so a request can go stale while it waits for review. Such a request can only be denied.
+export function unitProblem(cargoUnitID, unit, reservation) {
+  if (!unit) return `Cargo unit ${cargoUnitID} no longer exists.`;
+  if (unit.assignmentStatus !== ASSIGNMENT_ACCEPTED || !sameEmail(unit.transopEmail, reservation.requestingUserEmail)) {
+    const who = reservation.requestingUserName || reservation.requestingUserEmail || "the Transportation Coordinator";
+    return `Cargo unit ${cargoUnitID} is no longer assigned to ${who}.`;
+  }
+  if (unit.terminalID && unit.terminalID !== reservation.terminalId) return `Cargo unit ${cargoUnitID} is now at another terminal.`;
+  if (unit.reservationId !== reservation.reservationId && LEGACY_VISIT_STATUSES.includes(unit.reservationStatus)) {
+    return `Cargo unit ${cargoUnitID} is already on another visit (${unit.reservationStatus}).`;
+  }
+  return null;
+}
 
 function uniqueStrings(value, what) {
   if (!Array.isArray(value)) return [];
@@ -314,30 +329,25 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     return { describedMove, linkedUnits };
   }
 
-  // Bridge: keep the old CargoUnits fields in step so today's Ongoing tabs still work.
-  function cargoUnitBridgeUpdate(cargoUnitID, reservationId, set, remove = []) {
-    const values = { ":legacyRequested": LEGACY_REQUESTED_STATUS, ":rid": reservationId };
-    const assignments = Object.entries(set).map(([field, value], i) => {
-      values[`:v${i}`] = value;
-      return `${field} = :v${i}`;
+  // The requested units of a "Select units" request, each still free to go on this visit. Throws 409 naming the
+  // first problem, so the TO knows to deny rather than retry.
+  async function loadHeldUnits(reservation, moves) {
+    const unitMoves = moves.filter((m) => !isDescribedMove(m));
+    const units = await Promise.all(unitMoves.map((m) => getCargoUnit(m.cargoUnitID)));
+    unitMoves.forEach((move, i) => {
+      const problem = unitProblem(move.cargoUnitID, units[i], reservation);
+      if (problem) throw new HttpError(409, `${problem} This request can only be denied.`);
     });
-    return {
-      Update: {
-        TableName: CARGO_UNITS_TABLE,
-        Key: { cargoUnitID },
-        UpdateExpression: `SET ${assignments.join(", ")}${remove.length ? ` REMOVE ${remove.join(", ")}` : ""}`,
-        ConditionExpression: "reservationStatus = :legacyRequested AND reservationId = :rid",
-        ExpressionAttributeValues: values,
-      },
-    };
+    return units;
   }
 
-  // Bridge for a unit the TO picked for a described request: it was never marked requested, so the condition is
-  // the same one I-3 uses (still the TC's, accepted, and on no old-model visit).
-  function linkedUnitBridgeUpdate(unit, set) {
-    const values = { ":accepted": ASSIGNMENT_ACCEPTED, ":tc": unit.transopEmail };
+  // Bridge: keep the old CargoUnits fields in step so today's Ongoing tabs still work. The condition re-checks, at
+  // write time, what loadHeldUnits/resolveLinkedUnits checked on read: still the TC's, accepted, and on no other
+  // old-model visit (this reservation's own "Pending Reservation Approval" is fine).
+  function unitBridgeUpdate(unit, reservationId, set) {
+    const values = { ":accepted": ASSIGNMENT_ACCEPTED, ":tc": unit.transopEmail, ":rid": reservationId };
     LEGACY_VISIT_STATUSES.forEach((status, i) => (values[`:l${i}`] = status));
-    const assignments = Object.entries(set).map(([field, value], i) => {
+    const assignments = Object.entries({ ...set, reservationId }).map(([field, value], i) => {
       values[`:v${i}`] = value;
       return `${field} = :v${i}`;
     });
@@ -346,15 +356,35 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
         TableName: CARGO_UNITS_TABLE,
         Key: { cargoUnitID: unit.cargoUnitID },
         UpdateExpression: `SET ${assignments.join(", ")}`,
-        ConditionExpression: `assignmentStatus = :accepted AND transopEmail = :tc AND NOT (reservationStatus IN (${LEGACY_VISIT_STATUSES.map((_, i) => `:l${i}`).join(", ")}))`,
+        ConditionExpression:
+          "assignmentStatus = :accepted AND transopEmail = :tc AND " +
+          `(reservationId = :rid OR NOT (reservationStatus IN (${LEGACY_VISIT_STATUSES.map((_, i) => `:l${i}`).join(", ")})))`,
         ExpressionAttributeValues: values,
       },
     };
   }
 
+  // Runs a review transaction. A failed condition becomes a 409 that says what changed.
+  async function transact(items) {
+    try {
+      await db.send(new TransactWriteCommand({ TransactItems: items }));
+    } catch (err) {
+      if (err?.name !== "TransactionCanceledException") throw err;
+      const failed = (err.CancellationReasons || []).findIndex((r) => r?.Code === "ConditionalCheckFailed");
+      const op = failed >= 0 ? Object.values(items[failed])[0] : null;
+      if (op?.TableName === CARGO_UNITS_TABLE) {
+        throw new HttpError(409, `Cargo unit ${op.Key.cargoUnitID} changed while you were reviewing this request. Refresh and try again.`);
+      }
+      if (op?.TableName === RESERVATIONS_TABLE) {
+        throw new HttpError(409, "Someone else already reviewed this request. Refresh the list.");
+      }
+      throw err;
+    }
+  }
+
   // The one place a reservation becomes CONFIRMED (Accept and Modify both use it).
   // C-5 and C-7 extend this to book and assign terminal resources in the same transaction.
-  function confirm({ reservation, moves, user, nowIso, gangs, event, equipmentTypes, changes = null, describedMove = null, linkedUnits = [] }) {
+  function confirm({ reservation, moves, heldUnits, user, nowIso, gangs, event, equipmentTypes, changes = null, describedMove = null, linkedUnits = [] }) {
     const reservationValues = {
       ":confirmed": "CONFIRMED",
       ":requested": "REQUESTED",
@@ -453,14 +483,10 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       isTransportationNotify: true,
       updatedAt: nowIso,
     };
-    if (changes) Object.assign(legacyFields, legacyDateTime(startForLegacy));
-    for (const move of unitMoves) {
-      items.push(cargoUnitBridgeUpdate(move.cargoUnitID, reservation.reservationId, legacyFields));
-    }
-    for (const unit of linkedUnits) {
-      items.push(
-        linkedUnitBridgeUpdate(unit, { ...legacyFields, ...legacyDateTime(startForLegacy), reservationId: reservation.reservationId })
-      );
+    // Always write the visit's date and time: a unit that was unassigned and reassigned may have lost them.
+    Object.assign(legacyFields, legacyDateTime(startForLegacy));
+    for (const unit of [...heldUnits, ...linkedUnits]) {
+      items.push(unitBridgeUpdate(unit, reservation.reservationId, legacyFields));
     }
     return items;
   }
@@ -505,9 +531,13 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
           const unitMoves = moves.filter((m) => !isDescribedMove(m));
           const describedMove = moves.find(isDescribedMove);
 
+          const unitProblems = [];
           const detailed = await Promise.all(
             unitMoves.map(async (move) => {
-              const unit = (await getCargoUnit(move.cargoUnitID)) || {};
+              const found = await getCargoUnit(move.cargoUnitID);
+              const problem = unitProblem(move.cargoUnitID, found, reservation);
+              if (problem) unitProblems.push(problem);
+              const unit = found || {};
               return {
                 moveId: move.moveId,
                 sequence: move.sequence,
@@ -568,6 +598,8 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
             describedUnits,
             // Gangs with an outage during the requested window; the dialog can't pick them.
             offlineGangs: offline,
+            // Requested units that can no longer go on this visit. When there are any, the request can only be denied.
+            unitProblems,
           };
         })
       );
@@ -583,6 +615,7 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       const body = parseBody(event);
       const reservation = await loadReservationForReview(user, body.reservationId);
       const moves = await loadMoves(reservation.reservationId);
+      const heldUnits = await loadHeldUnits(reservation, moves);
       const gangs = await resolveGangs(body, reservation.terminalId, reservation.startAt, reservation.endAt);
       const { describedMove, linkedUnits } = await resolveLinkedUnits(body, reservation, moves);
       const equipmentTypes = visitEquipmentTypes(reservation, moves);
@@ -594,11 +627,7 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
         gangs,
         ...(describedMove ? { linkedCargoUnitIDs: linkedUnits.map((u) => u.cargoUnitID) } : {}),
       });
-      await db.send(
-        new TransactWriteCommand({
-          TransactItems: confirm({ reservation, moves, user, nowIso, gangs, event: confirmedEvent, equipmentTypes, describedMove, linkedUnits }),
-        })
-      );
+      await transact(confirm({ reservation, moves, heldUnits, user, nowIso, gangs, event: confirmedEvent, equipmentTypes, describedMove, linkedUnits }));
       return {
         statusCode: 200,
         body: { reservationId: reservation.reservationId, status: "CONFIRMED", startAt: reservation.startAt, endAt: reservation.endAt },
@@ -612,6 +641,7 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       const body = parseBody(event);
       const reservation = await loadReservationForReview(user, body.reservationId);
       const moves = await loadMoves(reservation.reservationId);
+      const heldUnits = await loadHeldUnits(reservation, moves);
 
       const start = new Date(body.startAt);
       if (!body.startAt || Number.isNaN(start.getTime())) throw new HttpError(400, "A new date and time is required.");
@@ -671,20 +701,19 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
         gangs,
         ...(describedMove ? { linkedCargoUnitIDs: linkedUnits.map((u) => u.cargoUnitID) } : {}),
       });
-      await db.send(
-        new TransactWriteCommand({
-          TransactItems: confirm({
-            reservation,
-            moves,
-            user,
-            nowIso,
-            gangs,
-            event: modifiedEvent,
-            equipmentTypes,
-            changes: after,
-            describedMove,
-            linkedUnits,
-          }),
+      await transact(
+        confirm({
+          reservation,
+          moves,
+          heldUnits,
+          user,
+          nowIso,
+          gangs,
+          event: modifiedEvent,
+          equipmentTypes,
+          changes: after,
+          describedMove,
+          linkedUnits,
         })
       );
       return {
@@ -692,6 +721,37 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
         body: { reservationId: reservation.reservationId, status: "CONFIRMED", modifiedByTerminal: true, startAt, endAt, durationMins, equipmentTypes },
       };
     });
+  }
+
+  // Deny gives each unit back to the TC, who can request another time. Only units that still point at this request
+  // are touched: if the BCO has since unassigned or reassigned one, its status is theirs, and only this request's
+  // leftover date and time are cleared. A described move named no cargo unit.
+  async function denyBridgeUpdates(reservation, moves, nowIso) {
+    const rid = reservation.reservationId;
+    const unitMoves = moves.filter((m) => !isDescribedMove(m));
+    const units = await Promise.all(unitMoves.map((m) => getCargoUnit(m.cargoUnitID)));
+    return units
+      .filter((unit) => unit?.reservationId === rid)
+      .map((unit) => {
+        const stillHeld = unit.assignmentStatus === ASSIGNMENT_ACCEPTED && sameEmail(unit.transopEmail, reservation.requestingUserEmail);
+        const values = { ":rid": rid, ":now": nowIso };
+        let set = "updatedAt = :now";
+        let condition = "reservationId = :rid";
+        if (stillHeld) {
+          Object.assign(values, { ":accepted": ACCEPTED_STATUS, ":no": false, ":yes": true, ":assigned": ASSIGNMENT_ACCEPTED, ":tc": unit.transopEmail });
+          set += ", reservationStatus = :accepted, isTerminalNotify = :no, isBCONotify = :no, isTransportationNotify = :yes";
+          condition += " AND assignmentStatus = :assigned AND transopEmail = :tc";
+        }
+        return {
+          Update: {
+            TableName: CARGO_UNITS_TABLE,
+            Key: { cargoUnitID: unit.cargoUnitID },
+            UpdateExpression: `SET ${set} REMOVE reservationDate, reservationTime, reservationId`,
+            ConditionExpression: condition,
+            ExpressionAttributeValues: values,
+          },
+        };
+      });
   }
 
   async function denyReservation(event) {
@@ -729,17 +789,9 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
           },
         })),
         { Put: { TableName: RESERVATION_EVENTS_TABLE, Item: newEvent(reservation.reservationId, "DENIED", user, nowIso, { status: "DENIED", reason }) } },
-        // The cargo goes back to the TC, who can request another time. A described move named no cargo unit.
-        ...moves.filter((move) => !isDescribedMove(move)).map((move) =>
-          cargoUnitBridgeUpdate(
-            move.cargoUnitID,
-            reservation.reservationId,
-            { reservationStatus: ACCEPTED_STATUS, isTerminalNotify: false, isBCONotify: false, isTransportationNotify: true, updatedAt: nowIso },
-            ["reservationDate", "reservationTime", "reservationId"]
-          )
-        ),
+        ...(await denyBridgeUpdates(reservation, moves, nowIso)),
       ];
-      await db.send(new TransactWriteCommand({ TransactItems: items }));
+      await transact(items);
       return { statusCode: 200, body: { reservationId: reservation.reservationId, status: "DENIED", reason } };
     });
   }

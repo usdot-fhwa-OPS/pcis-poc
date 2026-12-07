@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ColumnDef } from "@tanstack/react-table";
-import { Check, Pencil, XIcon } from "lucide-react";
+import { Check, Pencil, TriangleAlert, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { DataTable } from "../terminal-bookings/data-table.tsx";
 import { AcceptReservationDialog } from "../reservations/approve-reservation";
@@ -111,17 +111,29 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
         header: () => <div className="text-center">Review</div>,
         cell: ({ row }) => {
           const reservation = row.original.reservation;
+          // A request whose units have moved on (the BCO unassigned one, say) can only be denied.
+          const problems = reservation.unitProblems ?? [];
+          const stale = problems.length > 0;
           return (
-            <div className="min-w-[260px] flex gap-2 justify-center">
-              <Button size="sm" className="bg-green-600 hover:bg-green-600/90" onClick={() => setAction({ type: "accept", reservation })}>
-                <Check className="inline-block h-4 w-4" />Accept
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setAction({ type: "modify", reservation })}>
-                <Pencil className="inline-block h-4 w-4" />Modify
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => setAction({ type: "deny", reservation })}>
-                <XIcon className="inline-block h-4 w-4" />Deny
-              </Button>
+            <div className="min-w-[260px] grid gap-1.5">
+              <div className="flex gap-2 justify-center">
+                <Button size="sm" className="bg-green-600 hover:bg-green-600/90" disabled={stale} onClick={() => setAction({ type: "accept", reservation })}>
+                  <Check className="inline-block h-4 w-4" />Accept
+                </Button>
+                <Button size="sm" variant="outline" disabled={stale} onClick={() => setAction({ type: "modify", reservation })}>
+                  <Pencil className="inline-block h-4 w-4" />Modify
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => setAction({ type: "deny", reservation })}>
+                  <XIcon className="inline-block h-4 w-4" />Deny
+                </Button>
+              </div>
+              {stale && (
+                <p className="max-w-[260px] text-xs text-amber-700">
+                  <TriangleAlert className="inline-block size-3.5 mr-1 align-[-2px]" />
+                  {problems[0]}
+                  {problems.length > 1 ? ` (+${problems.length - 1} more)` : ""} Deny only.
+                </p>
+              )}
             </div>
           );
         },

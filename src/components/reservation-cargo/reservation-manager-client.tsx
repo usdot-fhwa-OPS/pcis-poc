@@ -401,7 +401,9 @@ export type ReservationForReview = {
     moves: ReviewMove[],
     describedUnits: DescribedUnitsForReview | null,
     // Gangs with an outage during the requested window: gangId -> "Maintenance, 2026-12-02 08:00 to 12:00".
-    offlineGangs: Record<string, string>
+    offlineGangs: Record<string, string>,
+    // Requested units that can no longer go on this visit (the BCO unassigned one, say). Any: the TO can only deny.
+    unitProblems?: string[]
 }
 
 export type GangOption = {
