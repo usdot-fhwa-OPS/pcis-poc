@@ -1,7 +1,7 @@
 import { fetchAuthSession } from "aws-amplify/auth";
-import { UpcomingCargo } from "../../routes/cargo";
-import { BCOCompletedBooking, BCOOngoingBooking, BCOUpcomingBookings, TerminalOPOngoingBookings, TransOpOngoingBookings, TransOpUpcomingBookings } from "../../routes/reservation";
-import { TerminalOpModifiedBookings, TermOperatorCompletedBookings, TransOperatorCompletedBookings } from "../../routes";
+import { UpcomingCargo } from "../../routes/_authenticated/cargo";
+import { BCOCompletedBooking, BCOOngoingBooking, BCOUpcomingBookings, TerminalOPOngoingBookings, TransOpOngoingBookings, TransOpUpcomingBookings } from "../../routes/_authenticated/reservation";
+import { TerminalOpModifiedBookings, TermOperatorCompletedBookings, TransOperatorCompletedBookings } from "../../routes/_authenticated/";
 import { Notifications } from "../../hooks/useNotifications";
 
 export const listCargoUnits = async (): Promise<UpcomingCargo[]> => {

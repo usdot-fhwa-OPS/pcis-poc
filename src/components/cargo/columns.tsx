@@ -3,10 +3,12 @@
 import { ColumnDef } from "@tanstack/react-table"
 import { Flag } from "lucide-react"
 import { useEffect, useState } from "react"
-import { UpcomingCargo } from "../../routes/cargo"
+import { UpcomingCargo } from "../../routes/_authenticated/cargo"
 import { Button } from "../ui/button"
 import { normalizeHolds } from "./cargo-availability"
 import { CargoStatusCell } from "./cargo-status-cell"
+//Four Imports needed for Amplify Data Queries and CRUD methods
+
 import { saveCargoUnit } from "./cargo-units-client"
 import { CargoTableMeta } from "./cargo-table"
 import { HoldsBadges } from "./holds-badges"
