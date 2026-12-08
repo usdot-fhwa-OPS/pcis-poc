@@ -1,4 +1,4 @@
-import { CognitoIdentityProviderClient, ListUsersCommand } from "@aws-sdk/client-cognito-identity-provider";
+import { AdminGetUserCommand, ListUsersInGroupCommand, CognitoIdentityProviderClient, ListUsersCommand } from "@aws-sdk/client-cognito-identity-provider";
 
 // Initialize the cognitoClient outside the handler to enable TCP connection reuse
 
@@ -334,7 +334,89 @@ function decodeNextToken(token) {
   }
 }
 
+const THIRD_PARTY_LOGISTICS_ROLE = "Third Party Logistics Provider";
+const OPERATOR_GROUPS = ["pcis_Trucking_Operator", "pcis_Rail_Operator"];
 
+function normalizeOrg(value) {
+  return (value || "").toString().trim().toLowerCase();
+}
+
+function attributesToObject(attributes = []) {
+  const result = {};
+  attributes.forEach(attr => { result[attr.Name] = attr.Value; });
+  return result;
+}
+
+// Access tokens don't carry custom attributes, so look the caller up in Cognito.
+async function getCallerAttributes(event) {
+  const claims = getClaims(event);
+  const username = claims?.username || claims?.["cognito:username"] || claims?.sub;
+  if (!username) return null;
+
+  const result = await cognitoClient.send(new AdminGetUserCommand({
+    UserPoolId: USER_POOL_ID,
+    Username: username,
+  }));
+  return attributesToObject(result.UserAttributes);
+}
+
+async function listGroupUsers(groupName) {
+  const users = [];
+  let nextToken;
+  do {
+    const result = await cognitoClient.send(new ListUsersInGroupCommand({
+      UserPoolId: USER_POOL_ID,
+      GroupName: groupName,
+      NextToken: nextToken,
+      Limit: 60,
+    }));
+    users.push(...(result.Users || []));
+    nextToken = result.NextToken;
+  } while (nextToken);
+  return users;
+}
+
+const listAvailableOperators = async (event) => {
+  const caller = await getCallerAttributes(event);
+  if (!caller) {
+    return response(401, { message: "Unable to identify caller." });
+  }
+  if ((caller["custom:role"] || "").trim() !== THIRD_PARTY_LOGISTICS_ROLE) {
+    return response(403, { message: "Only Third Party Logistics Providers can list available operators." });
+  }
+
+  const callerOrg = normalizeOrg(caller["custom:organization"]);
+  if (!callerOrg) {
+    return response(200, { message: "Caller has no organization.", users: [] });
+  }
+
+  const groupResults = await Promise.all(OPERATOR_GROUPS.map(listGroupUsers));
+
+  const seen = new Set();
+  const users = [];
+  for (const user of groupResults.flat()) {
+    if (seen.has(user.Username)) continue;
+    seen.add(user.Username);
+
+    // Hide disabled or unapproved users
+    if (!user.Enabled || user.UserStatus !== "CONFIRMED") continue;
+
+    const attributes = attributesToObject(user.Attributes);
+    if (normalizeOrg(attributes["custom:organization"]) !== callerOrg) continue;
+
+    users.push({
+      Username: user.Username,
+      Enabled: user.Enabled,
+      UserStatus: user.UserStatus,
+      ...attributes,
+    });
+  }
+
+  return response(200, {
+    message: `Successfully retrieved ${users.length} operators.`,
+    users,
+  });
+};
 
 
 export const handler = async (event) => {
@@ -356,6 +438,10 @@ export const handler = async (event) => {
         return await update(event);
       case "POST /deleteUser":
         return await deleteUser(event);
+      case "GET /listUsers":
+        return await listUsers(event);
+      case "GET /listAvailableOperators":
+        return await listAvailableOperators;
       
       default:
         return response(404, { message: `Unsupported route: ${routeKey}` });

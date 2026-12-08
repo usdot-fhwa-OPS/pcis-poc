@@ -1,5 +1,5 @@
 import React from "react"
-import { FileUp, Home, Ship, User, CalendarClock, BarChart, Anchor, Container, TriangleAlert, Gauge, LogOut, ShipWheel } from "lucide-react"
+import { FileUp, Home, Ship, User, CalendarClock, BarChart, Anchor, Container, TriangleAlert, Gauge, LogOut, ShipWheel, Truck} from "lucide-react"
 
 import {
   Sidebar,
@@ -60,7 +60,7 @@ const itemsByRole: Record<string, NavItem[]> = {
   "Third Party Logistics Provider": [
     { title: "Home", url: "/", icon: Home },
     { title: "Cargo Reservations", url: "/reservation", icon: CalendarClock },
-    { title: "Analytics", url: "/analytics", icon: BarChart },
+    { title: "Available Operators", url: "/available-operators", icon: Truck },
   ],
 }
 
