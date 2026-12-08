@@ -13,13 +13,13 @@ The Terminal Operator manages daily terminal operations: configuring pick-up cap
 
 Click **View full analytics ->** to open the [Analytics](#analytics) page. Below the metrics is the same four-tab table shown on [Cargo Reservations](#cargo-reservations).
 
-![Terminal Operator Home page](../assets/images/terminal-operator-home.png)
+![Terminal Operator Home page](./assets/images/terminal-operator-home.png)
 
 ## Capacity Planning
 
 Capacity limits how many pick-up reservations Transportation Coordinators can book per day. When a date reaches capacity, coordinators see *"Terminal at capacity"* and must pick another date.
 
-![Capacity Planning page](../assets/images/terminal-operator-capacity-planning.png)
+![Capacity Planning page](./assets/images/terminal-operator-capacity-planning.png)
 
 ### Set Maximum Terminal Capacity
 
@@ -51,7 +51,7 @@ Lists all berth requests submitted by Vessel Agents across four tabs:
 | **Ongoing** | Approved requests still missing an ATA or ATD. |
 | **Completed** | Denied requests, and approved requests with both ATA and ATD recorded. |
 
-![Terminal Operator Berth Reservations page](../assets/images/terminal-operator-berth-reservations.png)
+![Terminal Operator Berth Reservations page](./assets/images/terminal-operator-berth-reservations.png)
 
 ### Set Berth Availability
 
