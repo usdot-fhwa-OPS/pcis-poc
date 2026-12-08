@@ -2,14 +2,19 @@
 //
 // Routes (wired in index.mjs):
 //   GET  /listReservationRequests   REQUESTED reservations for the caller's terminals
-//   POST /acceptReservation         { reservationId, gangIds: [...], cargoUnitIDs?: [...] }
+//   POST /acceptReservation         { reservationId, gangIds: [...], equipmentUnitIds: [...], cargoUnitIDs?: [...] }
 //   POST /modifyReservation         { reservationId, startAt, equipmentTypes: [...], durationMins?, gangIds: [...],
-//                                     cargoUnitIDs?: [...] }
+//                                     equipmentUnitIds: [...], cargoUnitIDs?: [...] }
 //   POST /denyReservation           { reservationId, reason }
-//   GET  /listGangAvailability      ?terminalId=&startAt=&endAt=  which gangs are offline (outages) in that window
+//   GET  /listGangAvailability      ?terminalId=&startAt=&endAt=  which gangs and equipment units are offline
+//                                   (outages) in that window
 //
 // Stakeholder decisions (Dec 2026):
 // - Gangs are assigned to the whole visit, one or more of them (no longer one per cargo unit).
+// - The TO assigns equipment units (Capacity > Equipment, e.g. "Forklift 2"), not just an equipment type: one or
+//   more units for each of the visit's equipment types. A unit that's out of service or has an outage overlapping
+//   the visit can't be assigned. The Modify dialog picks one equipment type (no "Add equipment" any more); the API
+//   still takes a list so older multi-type visits keep working.
 // - Modify can change the time and the equipment, including adding more equipment types. A visit with one type
 //   defaults to that type's duration; with more than one, the TO must enter the duration in minutes.
 // - A TWIC card or TWIC escort is always required, so the TO no longer answers it; it's saved as true.
@@ -65,6 +70,15 @@ export function toGangOption(record) {
 
 function isUsableGang(record) {
   return Boolean(record?.gangId && record?.name) && record.active !== false;
+}
+
+// An equipment unit (TerminalResources UNIT#): a named machine of one equipment type, e.g. "Forklift 2".
+export function toEquipmentUnitOption(record) {
+  return { unitId: record.unitId, name: record.name, equipmentType: record.equipmentType, inService: record.inService !== false };
+}
+
+function isUsableEquipmentUnit(record) {
+  return Boolean(record?.unitId && record?.name && record?.equipmentType) && record.active !== false;
 }
 
 // The visit's equipment types: the list the TO saved, else the TC's one type, else (older requests) the moves' types.
@@ -209,22 +223,36 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     return labels;
   }
 
-  async function loadGangs(terminalId) {
-    const gangs = [];
+  async function loadResourceRecords(terminalId, prefix) {
+    const records = [];
     let ExclusiveStartKey;
     do {
       const page = await db.send(
         new QueryCommand({
           TableName: TERMINAL_RESOURCES_TABLE,
           KeyConditionExpression: "terminalId = :t AND begins_with(sk, :p)",
-          ExpressionAttributeValues: { ":t": terminalId, ":p": "GANG#" },
+          ExpressionAttributeValues: { ":t": terminalId, ":p": prefix },
           ExclusiveStartKey,
         })
       );
-      for (const item of page.Items || []) if (isUsableGang(item.record)) gangs.push(toGangOption(item.record));
+      for (const item of page.Items || []) if (item.record) records.push(item.record);
       ExclusiveStartKey = page.LastEvaluatedKey;
     } while (ExclusiveStartKey);
-    return gangs.sort((a, b) => a.name.localeCompare(b.name));
+    return records;
+  }
+
+  async function loadGangs(terminalId) {
+    const records = await loadResourceRecords(terminalId, "GANG#");
+    return records.filter(isUsableGang).map(toGangOption).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  // Active equipment units, in service or not (the dialog shows out-of-service ones greyed out).
+  async function loadEquipmentUnits(terminalId) {
+    const records = await loadResourceRecords(terminalId, "UNIT#");
+    return records
+      .filter(isUsableEquipmentUnit)
+      .map(toEquipmentUnitOption)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   }
 
   async function terminalTimeZone(terminalId) {
@@ -232,43 +260,25 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     return Item?.timezone || TERMINAL_TIME_ZONE;
   }
 
-  async function loadGangOutages(terminalId) {
-    const outages = [];
-    let ExclusiveStartKey;
-    do {
-      const page = await db.send(
-        new QueryCommand({
-          TableName: TERMINAL_RESOURCES_TABLE,
-          KeyConditionExpression: "terminalId = :t AND begins_with(sk, :p)",
-          ExpressionAttributeValues: { ":t": terminalId, ":p": "OUTAGE#" },
-          ExclusiveStartKey,
-        })
-      );
-      for (const item of page.Items || []) {
-        if (item.record?.resourceType === "GANG" && item.record.active !== false) outages.push(item.record);
-      }
-      ExclusiveStartKey = page.LastEvaluatedKey;
-    } while (ExclusiveStartKey);
-    return outages;
-  }
-
-  // Gangs that are offline at some point in [startAt, endAt) (UTC ISO): gangId -> "Maintenance, 2026-12-02T08:00 to 12:00".
-  async function offlineGangs(terminalId, startAt, endAt) {
-    const [timeZone, outages] = await Promise.all([terminalTimeZone(terminalId), loadGangOutages(terminalId)]);
+  // Gangs and equipment units that are offline at some point in [startAt, endAt) (UTC ISO), each a map of
+  // id -> "Maintenance, 2026-12-02 08:00 to 12:00": { gangs: {...}, equipmentUnits: {...} }.
+  async function offlineResources(terminalId, startAt, endAt) {
+    const [timeZone, records] = await Promise.all([terminalTimeZone(terminalId), loadResourceRecords(terminalId, "OUTAGE#")]);
     const from = instantToLocalMs(startAt, timeZone);
     const to = instantToLocalMs(endAt, timeZone);
-    const offline = {};
-    for (const outage of outages) {
-      if (offline[outage.resourceId]) continue;
+    const offline = { GANG: {}, UNIT: {} };
+    for (const outage of records) {
+      const byId = offline[outage.resourceType];
+      if (!byId || outage.active === false || byId[outage.resourceId]) continue;
       const hit = overlappingOccurrence(outage, from, to);
       if (hit) {
         const start = formatLocal(hit.start);
         const end = formatLocal(hit.end);
         const until = end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end.replace("T", " ");
-        offline[outage.resourceId] = `${outage.reason || "Outage"}, ${start.replace("T", " ")} to ${until}`;
+        byId[outage.resourceId] = `${outage.reason || "Outage"}, ${start.replace("T", " ")} to ${until}`;
       }
     }
-    return offline;
+    return { gangs: offline.GANG, equipmentUnits: offline.UNIT };
   }
 
   async function listGangAvailability(event) {
@@ -281,23 +291,48 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
         throw new HttpError(400, "A startAt and a later endAt are required.");
       }
-      return { statusCode: 200, body: { terminalId, offlineGangs: await offlineGangs(terminalId, start.toISOString(), end.toISOString()) } };
+      const offline = await offlineResources(terminalId, start.toISOString(), end.toISOString());
+      return { statusCode: 200, body: { terminalId, offlineGangs: offline.gangs, offlineEquipmentUnits: offline.equipmentUnits } };
     });
   }
 
   // One or more active gangs from the reservation's terminal, for the whole visit. Returns [{ gangId, name }].
   // The older body shape ({ gangAssignments: [{ moveId, gangId }] }) is read as the set of its gangs.
-  async function resolveGangs(body, terminalId, startAt, endAt) {
+  async function resolveGangs(body, terminalId, offline) {
     const fromAssignments = Array.isArray(body.gangAssignments) ? body.gangAssignments.map((a) => a?.gangId) : [];
     const gangIds = uniqueStrings(body.gangIds ?? [...new Set(fromAssignments.filter(Boolean))], "gang");
     if (gangIds.length === 0) throw new HttpError(400, "Assign at least one gang.");
-    const [gangs, offline] = await Promise.all([loadGangs(terminalId), offlineGangs(terminalId, startAt, endAt)]);
+    const gangs = await loadGangs(terminalId);
     return gangIds.map((gangId) => {
       const gang = gangs.find((g) => g.gangId === gangId);
       if (!gang) throw new HttpError(400, `That gang isn't available at terminal ${terminalId}.`);
       if (offline[gangId]) throw new HttpError(409, `${gang.name} is offline during this visit (${offline[gangId]}).`);
       return { gangId: gang.gangId, name: gang.name };
     });
+  }
+
+  // One or more equipment units for each of the visit's equipment types. Returns [{ unitId, name, equipmentType }].
+  // A body without equipmentUnitIds comes from a dialog older than unit assignment: it's accepted without units
+  // until that frontend is replaced. An empty list is refused.
+  async function resolveEquipmentUnits(body, terminalId, equipmentTypes, offline, labels = {}) {
+    if (body.equipmentUnitIds === undefined) return [];
+    const unitIds = uniqueStrings(body.equipmentUnitIds, "equipment unit");
+    const units = await loadEquipmentUnits(terminalId);
+    const chosen = unitIds.map((unitId) => {
+      const unit = units.find((u) => u.unitId === unitId);
+      if (!unit) throw new HttpError(400, `That equipment unit isn't available at terminal ${terminalId}.`);
+      if (!equipmentTypes.includes(unit.equipmentType)) {
+        throw new HttpError(400, `${unit.name} isn't ${equipmentTypes.map((t) => labels[t] || t).join(" or ")} equipment.`);
+      }
+      if (!unit.inService) throw new HttpError(409, `${unit.name} is out of service.`);
+      if (offline[unitId]) throw new HttpError(409, `${unit.name} is offline during this visit (${offline[unitId]}).`);
+      return { unitId: unit.unitId, name: unit.name, equipmentType: unit.equipmentType };
+    });
+    const missing = equipmentTypes.filter((t) => !chosen.some((u) => u.equipmentType === t));
+    if (missing.length) {
+      throw new HttpError(400, `Assign at least one ${missing.map((t) => labels[t] || t).join(" and one ")} unit.`);
+    }
+    return chosen;
   }
 
   // For a "Describe units" request: the TC's units on its BL that are free right now, each with why not if not.
@@ -384,7 +419,7 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
 
   // The one place a reservation becomes CONFIRMED (Accept and Modify both use it).
   // C-5 and C-7 extend this to book and assign terminal resources in the same transaction.
-  function confirm({ reservation, moves, heldUnits, user, nowIso, gangs, event, equipmentTypes, changes = null, describedMove = null, linkedUnits = [] }) {
+  function confirm({ reservation, moves, heldUnits, user, nowIso, gangs, equipmentUnits = [], event, equipmentTypes, changes = null, describedMove = null, linkedUnits = [] }) {
     const reservationValues = {
       ":confirmed": "CONFIRMED",
       ":requested": "REQUESTED",
@@ -392,12 +427,13 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       ":now": nowIso,
       ":by": user.email,
       ":gangs": gangs,
+      ":units": equipmentUnits,
       ":eqs": equipmentTypes,
       ":eq": equipmentTypes[0],
     };
     let reservationSet =
       "#s = :confirmed, twicEscortRequired = :twic, confirmedAt = :now, confirmedBy = :by, gangs = :gangs, " +
-      "equipmentTypes = :eqs, equipmentType = :eq, updatedAt = :now";
+      "equipmentUnits = :units, equipmentTypes = :eqs, equipmentType = :eq, updatedAt = :now";
     if (changes) {
       reservationSet += ", startAt = :startAt, endAt = :endAt, durationMins = :duration, modifiedByTerminal = :modified";
       Object.assign(reservationValues, {
@@ -518,9 +554,14 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
 
       const labelsByTerminal = {};
       const gangsByTerminal = {};
+      const unitsByTerminal = {};
       await Promise.all(
         user.terminalIds.map(async (t) => {
-          [labelsByTerminal[t], gangsByTerminal[t]] = await Promise.all([equipmentLabels(t), loadGangs(t)]);
+          [labelsByTerminal[t], gangsByTerminal[t], unitsByTerminal[t]] = await Promise.all([
+            equipmentLabels(t),
+            loadGangs(t),
+            loadEquipmentUnits(t),
+          ]);
         })
       );
 
@@ -576,7 +617,7 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
           }
 
           const equipmentTypes = visitEquipmentTypes(reservation, moves);
-          const offline = await offlineGangs(reservation.terminalId, reservation.startAt, reservation.endAt);
+          const offline = await offlineResources(reservation.terminalId, reservation.startAt, reservation.endAt);
           return {
             reservationId: reservation.reservationId,
             confirmationCode: reservation.confirmationCode,
@@ -596,8 +637,9 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
             createdAt: reservation.createdAt,
             moves: detailed,
             describedUnits,
-            // Gangs with an outage during the requested window; the dialog can't pick them.
-            offlineGangs: offline,
+            // Gangs and equipment units with an outage during the requested window; the dialog can't pick them.
+            offlineGangs: offline.gangs,
+            offlineEquipmentUnits: offline.equipmentUnits,
             // Requested units that can no longer go on this visit. When there are any, the request can only be denied.
             unitProblems,
           };
@@ -605,7 +647,7 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       );
 
       items.sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
-      return { statusCode: 200, body: { items, count: items.length, gangs: gangsByTerminal } };
+      return { statusCode: 200, body: { items, count: items.length, gangs: gangsByTerminal, equipmentUnits: unitsByTerminal } };
     });
   }
 
@@ -616,18 +658,26 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       const reservation = await loadReservationForReview(user, body.reservationId);
       const moves = await loadMoves(reservation.reservationId);
       const heldUnits = await loadHeldUnits(reservation, moves);
-      const gangs = await resolveGangs(body, reservation.terminalId, reservation.startAt, reservation.endAt);
-      const { describedMove, linkedUnits } = await resolveLinkedUnits(body, reservation, moves);
       const equipmentTypes = visitEquipmentTypes(reservation, moves);
+      const [offline, labels] = await Promise.all([
+        offlineResources(reservation.terminalId, reservation.startAt, reservation.endAt),
+        equipmentLabels(reservation.terminalId),
+      ]);
+      const gangs = await resolveGangs(body, reservation.terminalId, offline.gangs);
+      const equipmentUnits = await resolveEquipmentUnits(body, reservation.terminalId, equipmentTypes, offline.equipmentUnits, labels);
+      const { describedMove, linkedUnits } = await resolveLinkedUnits(body, reservation, moves);
       const nowIso = now().toISOString();
 
       const confirmedEvent = newEvent(reservation.reservationId, "CONFIRMED", user, nowIso, {
         status: "CONFIRMED",
         twicEscortRequired: true,
         gangs,
+        equipmentUnits,
         ...(describedMove ? { linkedCargoUnitIDs: linkedUnits.map((u) => u.cargoUnitID) } : {}),
       });
-      await transact(confirm({ reservation, moves, heldUnits, user, nowIso, gangs, event: confirmedEvent, equipmentTypes, describedMove, linkedUnits }));
+      await transact(
+        confirm({ reservation, moves, heldUnits, user, nowIso, gangs, equipmentUnits, event: confirmedEvent, equipmentTypes, describedMove, linkedUnits })
+      );
       return {
         statusCode: 200,
         body: { reservationId: reservation.reservationId, status: "CONFIRMED", startAt: reservation.startAt, endAt: reservation.endAt },
@@ -680,7 +730,12 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
 
       const startAt = start.toISOString();
       const endAt = new Date(start.getTime() + durationMins * 60 * 1000).toISOString();
-      const gangs = await resolveGangs(body, reservation.terminalId, startAt, endAt);
+      const [offline, labels] = await Promise.all([
+        offlineResources(reservation.terminalId, startAt, endAt),
+        equipmentLabels(reservation.terminalId),
+      ]);
+      const gangs = await resolveGangs(body, reservation.terminalId, offline.gangs);
+      const equipmentUnits = await resolveEquipmentUnits(body, reservation.terminalId, equipmentTypes, offline.equipmentUnits, labels);
       const { describedMove, linkedUnits } = await resolveLinkedUnits(body, reservation, moves);
 
       const beforeEquipment = visitEquipmentTypes(reservation, moves);
@@ -699,6 +754,7 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
         before,
         after,
         gangs,
+        equipmentUnits,
         ...(describedMove ? { linkedCargoUnitIDs: linkedUnits.map((u) => u.cargoUnitID) } : {}),
       });
       await transact(
@@ -709,6 +765,7 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
           user,
           nowIso,
           gangs,
+          equipmentUnits,
           event: modifiedEvent,
           equipmentTypes,
           changes: after,

@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import type { ReservationForReview } from "./reservation-manager-client";
+import type { EquipmentUnitOption, ReservationForReview } from "./reservation-manager-client";
 
 // "45 Minutes", "1 Hour", "2.5 Hours"
 export function formatDuration(minutes: number) {
@@ -24,4 +24,15 @@ export function cargoUnitsLabel(reservation: ReservationForReview) {
 
 export function equipmentLabel(reservation: ReservationForReview) {
   return reservation.equipment.map((e) => e.label).join(", ");
+}
+
+// Every equipment type has at least one picked unit, and every picked unit is of one of those types.
+export function unitsCoverEquipment(units: EquipmentUnitOption[], unitIds: string[], equipmentTypes: string[]) {
+  const picked = units.filter((u) => unitIds.includes(u.unitId));
+  return (
+    equipmentTypes.length > 0 &&
+    picked.length === unitIds.length &&
+    picked.every((u) => equipmentTypes.includes(u.equipmentType)) &&
+    equipmentTypes.every((t) => picked.some((u) => u.equipmentType === t))
+  );
 }

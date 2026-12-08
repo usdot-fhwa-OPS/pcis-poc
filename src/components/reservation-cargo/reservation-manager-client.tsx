@@ -402,6 +402,8 @@ export type ReservationForReview = {
     describedUnits: DescribedUnitsForReview | null,
     // Gangs with an outage during the requested window: gangId -> "Maintenance, 2026-12-02 08:00 to 12:00".
     offlineGangs: Record<string, string>,
+    // Equipment units with an outage during the requested window: unitId -> reason and time.
+    offlineEquipmentUnits?: Record<string, string>,
     // Requested units that can no longer go on this visit (the BCO unassigned one, say). Any: the TO can only deny.
     unitProblems?: string[]
 }
@@ -412,10 +414,20 @@ export type GangOption = {
     equipmentTypes: string[]
 }
 
+// A named machine at the terminal (Capacity > Equipment), e.g. "Forklift 2". The TO assigns these to a visit.
+export type EquipmentUnitOption = {
+    unitId: string,
+    name: string,
+    equipmentType: string,
+    inService: boolean
+}
+
 export type ReservationRequestsResult = {
     items: ReservationForReview[],
     // Active gangs per terminal the TO belongs to.
-    gangs: Record<string, GangOption[]>
+    gangs: Record<string, GangOption[]>,
+    // Active equipment units per terminal the TO belongs to.
+    equipmentUnits: Record<string, EquipmentUnitOption[]>
 }
 
 export const listReservationRequests = async (): Promise<ReservationRequestsResult> => {
@@ -424,23 +436,40 @@ export const listReservationRequests = async (): Promise<ReservationRequestsResu
         headers: await idTokenHeaders()
     });
     const body = await readJsonOrThrow(response);
-    return { items: body.items as ReservationForReview[], gangs: (body.gangs || {}) as Record<string, GangOption[]> };
+    return {
+        items: body.items as ReservationForReview[],
+        gangs: (body.gangs || {}) as Record<string, GangOption[]>,
+        equipmentUnits: (body.equipmentUnits || {}) as Record<string, EquipmentUnitOption[]>
+    };
 }
 
-// Which gangs are offline (outages) at any point in [startAt, endAt). Used when Modify changes the time.
-export const listGangAvailability = async (terminalId: string, startAt: string, endAt: string): Promise<Record<string, string>> => {
+export type ResourceAvailability = {
+    offlineGangs: Record<string, string>,
+    offlineEquipmentUnits: Record<string, string>
+}
+
+// Which gangs and equipment units are offline (outages) at any point in [startAt, endAt). Used when Modify changes the time.
+export const listGangAvailability = async (terminalId: string, startAt: string, endAt: string): Promise<ResourceAvailability> => {
     const query = new URLSearchParams({ terminalId, startAt, endAt });
     const response = await fetch(`${RESERVATIONS_API}/listGangAvailability?${query}`, {
         method: 'GET',
         headers: await idTokenHeaders()
     });
     const body = await readJsonOrThrow(response);
-    return (body.offlineGangs || {}) as Record<string, string>;
+    return {
+        offlineGangs: (body.offlineGangs || {}) as Record<string, string>,
+        offlineEquipmentUnits: (body.offlineEquipmentUnits || {}) as Record<string, string>
+    };
 }
 
-// Approve as requested. Gangs are for the whole visit (one or more). cargoUnitIDs: the units picked for a
-// "Describe units" request (exactly the number asked).
-export const acceptReservation = async (request: { reservationId: string, gangIds: string[], cargoUnitIDs?: string[] }) => {
+// Approve as requested. Gangs and equipment units are for the whole visit (one or more of each). cargoUnitIDs: the
+// cargo units picked for a "Describe units" request (exactly the number asked).
+export const acceptReservation = async (request: {
+    reservationId: string,
+    gangIds: string[],
+    equipmentUnitIds: string[],
+    cargoUnitIDs?: string[]
+}) => {
     const response = await fetch(`${RESERVATIONS_API}/acceptReservation`, {
         method: 'POST',
         headers: await idTokenHeaders(),
@@ -449,14 +478,14 @@ export const acceptReservation = async (request: { reservationId: string, gangId
     return readJsonOrThrow(response);
 }
 
-// Approve with changes. durationMins is required when there's more than one equipment type; with one type it
-// defaults to that type's duration.
+// Approve with changes. The dialog sends one equipment type; durationMins defaults to that type's duration.
 export const modifyReservation = async (request: {
     reservationId: string,
     startAt: string,
     equipmentTypes: string[],
     durationMins?: number,
     gangIds: string[],
+    equipmentUnitIds: string[],
     cargoUnitIDs?: string[]
 }) => {
     const response = await fetch(`${RESERVATIONS_API}/modifyReservation`, {

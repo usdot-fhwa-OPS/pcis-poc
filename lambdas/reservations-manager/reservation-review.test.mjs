@@ -152,6 +152,16 @@ function setup({ claims = TO } = {}) {
   db.put("TerminalResources", { terminalId: "NNMT", sk: "GANG#G3", record: { entityType: "GANG", gangId: "G3", name: "GANG A", equipmentTypes: ["CRANE"], active: true } });
   db.put("TerminalResources", { terminalId: "NNMT", sk: "GANG#G2", record: { entityType: "GANG", gangId: "G2", name: "GANG OLD", equipmentType: ["CRANE"], active: false } });
   db.put("BerthConfig", { terminalId: "NNMT", terminalName: "Newport News Marine Terminal", timezone: "America/New_York" });
+  for (const [unitId, name, equipmentType, extra] of [
+    ["U-F1", "Forklift 1", "FORKLIFT", {}],
+    ["U-F2", "Forklift 2", "FORKLIFT", {}],
+    ["U-F3", "Forklift 3", "FORKLIFT", { inService: false }],
+    ["U-F9", "Forklift 9", "FORKLIFT", { active: false }],
+    ["U-C1", "Crane 1", "CRANE", {}],
+  ]) {
+    db.put("TerminalResources", { terminalId: "NNMT", sk: `UNIT#${unitId}`, record: { entityType: "UNIT", unitId, name, equipmentType, inService: true, active: true, ...extra } });
+  }
+  db.put("TerminalResources", { terminalId: "PORTX", sk: "UNIT#U-X1", record: { entityType: "UNIT", unitId: "U-X1", name: "Forklift X", equipmentType: "FORKLIFT", inService: true, active: true } });
   db.put("TerminalResources", { terminalId: "PORTX", sk: "GANG#G9", record: { entityType: "GANG", gangId: "G9", name: "GANG X", equipmentTypes: ["CRANE"], active: true } });
   const verify = async (token) => {
     if (token !== "good") throw new Error("bad token");
@@ -601,5 +611,100 @@ describe("offline gangs (outages)", () => {
     assert.deepEqual((await ask({ terminalId: "NNMT", startAt: "2026-11-21T14:00:00.000Z", endAt: "2026-11-21T15:00:00.000Z" })).body.offlineGangs, {});
     assert.equal((await ask({ terminalId: "OTHER", startAt: "2026-11-20T14:00:00.000Z", endAt: "2026-11-20T15:00:00.000Z" })).statusCode, 404);
     assert.equal((await ask({ terminalId: "NNMT", startAt: "2026-11-20T15:00:00.000Z", endAt: "2026-11-20T14:00:00.000Z" })).statusCode, 400);
+  });
+});
+
+describe("equipment units", () => {
+  const unitOutage = (extra) => ({
+    terminalId: "NNMT", sk: `OUTAGE#${extra.outageId}`,
+    record: { entityType: "OUTAGE", resourceType: "UNIT", resourceId: "U-F1", reason: "Maintenance", active: true, ...extra },
+  });
+
+  test("the list gives each terminal's active units, in service or not, sorted by name", async () => {
+    const { routes } = setup();
+    const res = await getList(routes);
+    assert.deepEqual(
+      res.body.equipmentUnits.NNMT.map((u) => [u.name, u.equipmentType, u.inService]),
+      [["Crane 1", "CRANE", true], ["Forklift 1", "FORKLIFT", true], ["Forklift 2", "FORKLIFT", true], ["Forklift 3", "FORKLIFT", false]]
+    );
+    assert.deepEqual(res.body.items[0].offlineEquipmentUnits, {});
+  });
+
+  test("accept saves the units on the visit and in the event", async () => {
+    const { db, routes } = setup();
+    const res = await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS, equipmentUnitIds: ["U-F2", "U-F1"] }));
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    const expected = [
+      { unitId: "U-F2", name: "Forklift 2", equipmentType: "FORKLIFT" },
+      { unitId: "U-F1", name: "Forklift 1", equipmentType: "FORKLIFT" },
+    ];
+    assert.deepEqual(db.tables.Reservations.get("R1").equipmentUnits, expected);
+    assert.deepEqual(events(db)[0].data.equipmentUnits, expected);
+  });
+
+  test("refuses no units, a unit of another type, out of service, inactive, unknown or another terminal's", async () => {
+    const cases = [
+      [[], 400, /Assign at least one Forklift unit/],
+      [["U-C1"], 400, /Crane 1 isn't Forklift equipment/],
+      [["U-F3"], 409, /Forklift 3 is out of service/],
+      [["U-F9"], 400, /isn't available/],
+      [["NOPE"], 400, /isn't available/],
+      [["U-X1"], 400, /isn't available/],
+      [["U-F1", "U-F1"], 400, /./],
+    ];
+    for (const [equipmentUnitIds, status, message] of cases) {
+      const { db, routes } = setup();
+      const res = await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS, equipmentUnitIds }));
+      assert.equal(res.statusCode, status, JSON.stringify(equipmentUnitIds));
+      assert.match(res.body.message, message);
+      assert.equal(db.tables.Reservations.get("R1").status, "REQUESTED");
+    }
+  });
+
+  test("a unit with an outage during the visit is listed as offline and can't be assigned", async () => {
+    const { db, routes } = setup();
+    db.put("TerminalResources", unitOutage({ outageId: "O1", startAt: "2026-11-20T09:30:00", endAt: "2026-11-20T11:00:00" }));
+    const items = (await getList(routes)).body.items;
+    assert.deepEqual(Object.keys(items.find((i) => i.reservationId === "R1").offlineEquipmentUnits), ["U-F1"]);
+    assert.deepEqual(items.find((i) => i.reservationId === "R1").offlineGangs, {}, "a unit outage isn't a gang outage");
+    const res = await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS, equipmentUnitIds: ["U-F1"] }));
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /Forklift 1 is offline during this visit \(Maintenance, 2026-11-20 09:30 to 11:00\)/);
+    assert.equal((await routes.acceptReservation(post({ reservationId: "R1", gangIds: GANGS, equipmentUnitIds: ["U-F2"] }))).statusCode, 200);
+  });
+
+  test("modify checks the units against the new equipment type and the new time", async () => {
+    const { db, routes } = setup();
+    db.put("TerminalResources", unitOutage({ outageId: "O1", resourceId: "U-C1", startAt: "2026-11-20T13:00:00", endAt: "2026-11-20T14:00:00" }));
+    const modify = (body) =>
+      routes.modifyReservation(post({ reservationId: "R1", startAt: "2026-11-20T18:00:00.000Z", equipmentTypes: ["CRANE"], gangIds: GANGS, ...body }));
+    const wrongType = await modify({ equipmentUnitIds: ["U-F1"] });
+    assert.equal(wrongType.statusCode, 400);
+    assert.match(wrongType.body.message, /Forklift 1 isn't Crane equipment/);
+    assert.equal((await modify({ equipmentUnitIds: ["U-C1"] })).statusCode, 409, "13:00 local is inside Crane 1's outage");
+    const res = await modify({ startAt: "2026-11-20T20:00:00.000Z", equipmentUnitIds: ["U-C1"] });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(db.tables.Reservations.get("R1").equipmentUnits, [{ unitId: "U-C1", name: "Crane 1", equipmentType: "CRANE" }]);
+  });
+
+  test("an older multi-type visit needs a unit of each type", async () => {
+    const { routes } = setup();
+    const modify = (equipmentUnitIds) =>
+      routes.modifyReservation(post({ reservationId: "R1", startAt: "2026-11-20T20:00:00.000Z", equipmentTypes: ["FORKLIFT", "CRANE"], durationMins: 120, gangIds: GANGS, equipmentUnitIds }));
+    const missing = await modify(["U-F1"]);
+    assert.equal(missing.statusCode, 400);
+    assert.match(missing.body.message, /Assign at least one Crane unit/);
+    assert.equal((await modify(["U-F1", "U-C1"])).statusCode, 200);
+  });
+
+  test("listGangAvailability also gives offline units for the window", async () => {
+    const { db, routes } = setup();
+    db.put("TerminalResources", unitOutage({ outageId: "O1", startAt: "2026-11-20T09:30:00", endAt: "2026-11-20T11:00:00" }));
+    const res = await routes.listGangAvailability({
+      headers: { Authorization: "Bearer good" },
+      queryStringParameters: { terminalId: "NNMT", startAt: "2026-11-20T14:00:00.000Z", endAt: "2026-11-20T15:00:00.000Z" },
+    });
+    assert.deepEqual(res.body.offlineGangs, {});
+    assert.deepEqual(Object.keys(res.body.offlineEquipmentUnits), ["U-F1"]);
   });
 });

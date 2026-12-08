@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -8,37 +7,46 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { DateTimePicker } from "./date-time-picker";
 import { DescribedUnitPicker } from "./described-unit-picker";
 import { GangMultiSelect } from "./gang-select";
+import { EquipmentUnitSelect } from "./equipment-unit-select";
 import {
   EquipmentTypeOption,
+  EquipmentUnitOption,
   GangOption,
   listEquipmentTypesForTerminal,
   listGangAvailability,
   modifyReservation,
   ReservationForReview,
 } from "./reservation-manager-client";
-import { equipmentLabel, formatDuration, formatReservationTime } from "./reservation-format";
+import { equipmentLabel, formatDuration, formatReservationTime, unitsCoverEquipment } from "./reservation-format";
 import { ReviewRequestSummary, UnitProblemsNote } from "./review-request-summary";
 
 const MAX_DURATION_MINS = 1440;
-const MAX_EQUIPMENT_TYPES = 5;
 
 type ModifyReservationDialogProps = {
   reservation: ReservationForReview | null;
   // Active gangs at the reservation's terminal.
   gangs: GangOption[];
+  // Active equipment units at the reservation's terminal.
+  equipmentUnits: EquipmentUnitOption[];
   onClose: () => void;
   onDone: () => void | Promise<void>;
 };
 
-// I-4 Modify ("approve with modification"): the TO changes the time and/or equipment (and can add more equipment
-// types), sets the duration, assigns one or more gangs and accepts in one step.
-export function ModifyReservationDialog({ reservation, gangs, onClose, onDone }: ModifyReservationDialogProps) {
+// I-4 Modify ("approve with modification"): the TO changes the time and/or the equipment type, sets the duration,
+// assigns one or more units of that equipment and one or more gangs, and accepts in one step. Assigning more
+// equipment means picking more units, so there's no "Add equipment".
+export function ModifyReservationDialog({ reservation, gangs, equipmentUnits, onClose, onDone }: ModifyReservationDialogProps) {
   return (
     <Dialog open={reservation !== null} onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <DialogContent className="sm:max-w-[560px] text-left max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto]">
         {/* Keyed so the form starts fresh for each reservation. */}
         {reservation && (
-          <ModifyForm key={reservation.reservationId} reservation={reservation} gangs={gangs} onClose={onClose} onDone={onDone} />
+          <ModifyForm
+            key={reservation.reservationId}
+            reservation={reservation}
+            gangs={gangs}
+            equipmentUnits={equipmentUnits}
+            onClose={onClose} onDone={onDone} />
         )}
       </DialogContent>
     </Dialog>
@@ -53,14 +61,15 @@ function isValidDuration(value: string) {
 function ModifyForm({
   reservation,
   gangs,
+  equipmentUnits,
   onClose,
   onDone,
 }: { reservation: ReservationForReview } & Omit<ModifyReservationDialogProps, "reservation">) {
   const originalStart = useMemo(() => new Date(reservation.startAt), [reservation.startAt]);
   const originalTypes = useMemo(() => reservation.equipment.map((e) => e.equipmentType), [reservation.equipment]);
   const [startAt, setStartAt] = useState<Date | undefined>(originalStart);
-  // "" marks a row the TO added but hasn't chosen yet.
-  const [equipmentTypes, setEquipmentTypes] = useState<string[]>(originalTypes);
+  const [equipmentType, setEquipmentType] = useState<string>(originalTypes[0] ?? "");
+  const [equipmentUnitIds, setEquipmentUnitIds] = useState<string[]>([]);
   // Kept as text so the TO can clear and retype the field.
   const [durationText, setDurationText] = useState(String(reservation.durationMins));
   const [gangIds, setGangIds] = useState<string[]>([]);
@@ -68,8 +77,9 @@ function ModifyForm({
   const [options, setOptions] = useState<EquipmentTypeOption[]>([]);
   const [optionsError, setOptionsError] = useState<string>();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // Offline gangs for the window being saved; starts with the requested window's, re-checked when it changes.
+  // Offline gangs and units for the window being saved; start with the requested window's, re-checked when it changes.
   const [offlineGangs, setOfflineGangs] = useState<Record<string, string>>(reservation.offlineGangs);
+  const [offlineUnits, setOfflineUnits] = useState<Record<string, string>>(reservation.offlineEquipmentUnits ?? {});
   const [isCheckingGangs, setIsCheckingGangs] = useState(false);
 
   useEffect(() => {
@@ -86,21 +96,17 @@ function ModifyForm({
   const labelFor = (type: string) =>
     optionFor(type)?.label || reservation.equipment.find((e) => e.equipmentType === type)?.label || type;
 
-  // With one equipment type the duration follows that type's default; with more, the TO must enter it.
-  function applyEquipment(next: string[]) {
-    setEquipmentTypes(next);
-    const chosen = next.filter(Boolean);
-    if (next.length === 1 && chosen.length === 1) {
-      const option = optionFor(chosen[0]);
-      if (option && (equipmentTypes.length > 1 || chosen[0] !== equipmentTypes[0])) setDurationText(String(option.defaultDurationMins));
-    } else if (next.length > 1 && equipmentTypes.length <= 1) {
-      setDurationText("");
-    }
+  // A new equipment type brings its default duration, and only its own units stay picked.
+  function applyEquipment(next: string) {
+    if (next === equipmentType) return;
+    setEquipmentType(next);
+    const option = optionFor(next);
+    if (option) setDurationText(String(option.defaultDurationMins));
+    setEquipmentUnitIds((ids) => ids.filter((id) => equipmentUnits.find((u) => u.unitId === id)?.equipmentType === next));
   }
 
-  const chosenTypes = equipmentTypes.filter(Boolean);
-  const equipmentComplete = chosenTypes.length > 0 && chosenTypes.length === equipmentTypes.length;
-  const multiType = equipmentTypes.length > 1;
+  const chosenTypes = equipmentType ? [equipmentType] : [];
+  const equipmentComplete = chosenTypes.length > 0;
   const durationValid = isValidDuration(durationText);
   const durationMins = durationValid ? Number(durationText) : undefined;
 
@@ -113,29 +119,32 @@ function ModifyForm({
   if (equipmentChanged) changes.push(`Equipment: ${equipmentLabel(reservation)} → ${chosenTypes.map(labelFor).join(", ")}`);
   if (durationChanged) changes.push(`Duration: ${formatDuration(reservation.durationMins)} → ${formatDuration(durationMins!)}`);
 
-  // Re-check gang outages whenever the window (time or duration) changes.
+  // Re-check gang and unit outages whenever the window (time or duration) changes.
   const windowStart = startAt?.toISOString();
   const windowEnd = startAt && durationMins !== undefined ? new Date(startAt.getTime() + durationMins * 60_000).toISOString() : undefined;
   useEffect(() => {
     if (!windowStart || !windowEnd) return;
     if (windowStart === reservation.startAt && windowEnd === reservation.endAt) {
       setOfflineGangs(reservation.offlineGangs);
+      setOfflineUnits(reservation.offlineEquipmentUnits ?? {});
       return;
     }
     let cancelled = false;
     setIsCheckingGangs(true);
     listGangAvailability(reservation.terminalId, windowStart, windowEnd)
-      .then((offline) => {
+      .then(({ offlineGangs: gangsOff, offlineEquipmentUnits: unitsOff }) => {
         if (cancelled) return;
-        setOfflineGangs(offline);
-        setGangIds((ids) => ids.filter((id) => !offline[id]));
+        setOfflineGangs(gangsOff);
+        setGangIds((ids) => ids.filter((id) => !gangsOff[id]));
+        setOfflineUnits(unitsOff);
+        setEquipmentUnitIds((ids) => ids.filter((id) => !unitsOff[id]));
       })
-      .catch((error: Error) => !cancelled && toast.error(`Couldn't check gang availability: ${error.message}`))
+      .catch((error: Error) => !cancelled && toast.error(`Couldn't check gang and unit availability: ${error.message}`))
       .finally(() => !cancelled && setIsCheckingGangs(false));
     return () => {
       cancelled = true;
     };
-  }, [windowStart, windowEnd, reservation.terminalId, reservation.startAt, reservation.endAt, reservation.offlineGangs]);
+  }, [windowStart, windowEnd, reservation.terminalId, reservation.startAt, reservation.endAt, reservation.offlineGangs, reservation.offlineEquipmentUnits]);
 
   const described = reservation.describedUnits;
   const unitsPicked = !described || cargoUnitIDs.length === described.quantity;
@@ -144,6 +153,7 @@ function ModifyForm({
     equipmentComplete &&
     durationValid &&
     changes.length > 0 &&
+    unitsCoverEquipment(equipmentUnits, equipmentUnitIds, chosenTypes) &&
     gangIds.length > 0 &&
     unitsPicked &&
     !reservation.unitProblems?.length &&
@@ -160,6 +170,7 @@ function ModifyForm({
         equipmentTypes: chosenTypes,
         durationMins,
         gangIds,
+        equipmentUnitIds,
         ...(described ? { cargoUnitIDs } : {}),
       });
       toast.success(`Reservation ${reservation.confirmationCode} changed and accepted`);
@@ -171,14 +182,12 @@ function ModifyForm({
     }
   }
 
-  const unusedOptions = (current: string) => options.filter((o) => o.equipmentType === current || !equipmentTypes.includes(o.equipmentType));
-
   return (
     <>
       <DialogHeader>
         <DialogTitle className="text-lg font-semibold">Modify Reservation Request</DialogTitle>
         <DialogDescription className="text-xs leading-5">
-          Change the time or equipment, assign gangs, and accept the request in one step.
+          Change the time or equipment, assign units and gangs, and accept the request in one step.
         </DialogDescription>
       </DialogHeader>
 
@@ -193,50 +202,39 @@ function ModifyForm({
 
         <div className="grid grid-cols-[110px_1fr] items-start gap-x-3 gap-y-3">
           <span className="text-sm font-medium pt-2">Equipment</span>
-          <div className="grid gap-2">
-            {equipmentTypes.map((type, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <Select
-                  value={type || undefined}
-                  onValueChange={(value) => applyEquipment(equipmentTypes.map((t, j) => (j === i ? value : t)))}
-                  disabled={options.length === 0}
-                >
-                  <SelectTrigger className="w-[240px]">
-                    {/* No children: Radix shows the chosen item's own label (see gang-select history: children that
-                        go from undefined to a name on the first pick render blank). */}
-                    <SelectValue placeholder={optionsError ? "Equipment unavailable" : options.length ? "Select equipment" : "Loading equipment…"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {unusedOptions(type).map((o) => (
-                      <SelectItem key={o.equipmentType} value={o.equipmentType}>
-                        {o.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {equipmentTypes.length > 1 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Remove ${type ? labelFor(type) : "equipment"}`}
-                    onClick={() => applyEquipment(equipmentTypes.filter((_, j) => j !== i))}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-            ))}
-            {equipmentTypes.length < Math.min(MAX_EQUIPMENT_TYPES, options.length) && (
-              <Button variant="outline" size="sm" className="w-fit" onClick={() => applyEquipment([...equipmentTypes, ""])}>
-                <Plus className="h-4 w-4" />
-                Add equipment
-              </Button>
+          <Select value={equipmentType || undefined} onValueChange={applyEquipment} disabled={options.length === 0}>
+            <SelectTrigger className="w-[240px]">
+              {/* No children: Radix shows the chosen item's own label (see gang-select history: children that
+                  go from undefined to a name on the first pick render blank). */}
+              <SelectValue placeholder={optionsError ? "Equipment unavailable" : options.length ? "Select equipment" : "Loading equipment…"} />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((o) => (
+                <SelectItem key={o.equipmentType} value={o.equipmentType}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <span className="text-sm font-medium pt-2">
+            Units <span className="text-red-600">*</span>
+          </span>
+          <div className="grid gap-1">
+            <EquipmentUnitSelect
+              units={equipmentUnits}
+              equipmentTypes={chosenTypes}
+              labelFor={labelFor}
+              value={equipmentUnitIds}
+              onChange={setEquipmentUnitIds}
+              offlineUnits={offlineUnits}
+            />
+            {equipmentType && (
+              <span className="text-xs text-muted-foreground">Pick one or more {labelFor(equipmentType)} units for this visit.</span>
             )}
           </div>
 
-          <span className="text-sm font-medium pt-2">
-            Duration {multiType && <span className="text-red-600">*</span>}
-          </span>
+          <span className="text-sm font-medium pt-2">Duration</span>
           <div>
             <div className="flex items-center gap-2">
               <Input
@@ -255,11 +253,9 @@ function ModifyForm({
             <p className={`mt-1 text-xs ${durationText === "" || durationValid ? "text-muted-foreground" : "text-red-600"}`}>
               {durationText !== "" && !durationValid
                 ? `Enter whole minutes from 1 to ${MAX_DURATION_MINS}.`
-                : multiType
-                  ? "Enter how long the visit takes with all of this equipment."
-                  : chosenTypes[0] && optionFor(chosenTypes[0])
-                    ? `Default for ${labelFor(chosenTypes[0])}: ${formatDuration(optionFor(chosenTypes[0])!.defaultDurationMins)}`
-                    : ""}
+                : equipmentType && optionFor(equipmentType)
+                  ? `Default for ${labelFor(equipmentType)}: ${formatDuration(optionFor(equipmentType)!.defaultDurationMins)}`
+                  : ""}
             </p>
           </div>
 
@@ -268,7 +264,7 @@ function ModifyForm({
           </span>
           <div className="grid gap-1">
             <GangMultiSelect gangs={gangs} equipmentTypes={chosenTypes} value={gangIds} onChange={setGangIds} offlineGangs={offlineGangs} />
-            {isCheckingGangs && <span className="text-xs text-muted-foreground">Checking gang availability for the new time…</span>}
+            {isCheckingGangs && <span className="text-xs text-muted-foreground">Checking gang and unit availability for the new time…</span>}
           </div>
         </div>
         {optionsError && <p className="text-xs text-red-600">{optionsError}</p>}
