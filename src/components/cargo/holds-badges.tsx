@@ -14,7 +14,7 @@ export function HoldsBadges({ holds }: HoldsBadgesProps) {
     return (
       <Badge
         variant="outline"
-        className="border-emerald-200 rounded-full bg-emerald-50 text-emerald-700"
+        className="rounded-full border-emerald-300 bg-emerald-100 text-emerald-900"
       >
         Cleared
       </Badge>

@@ -2,6 +2,8 @@ export const CARGO_STATUS_STEPS = [
   "On-Ship",
   "Discharged",
   "Released",
+  "In-Yard",
+  "Undergoing Inspection"
 ] as const
 
 export type CargoStatus = (typeof CARGO_STATUS_STEPS)[number]

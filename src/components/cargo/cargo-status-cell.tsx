@@ -21,21 +21,27 @@ import { saveCargoUnit } from "./cargo-units-client"
 
 const STATUS_STYLES: Record<
   CargoStatus,
-  { badge: string; interactive?: string; dot: string }
+  { badge: string; interactive?: string }
 > = {
   "On-Ship": {
     badge: "rounded-md border-slate-300 bg-slate-100 text-slate-800",
     interactive: "hover:bg-slate-200",
-    dot: "bg-slate-500",
   },
   Discharged: {
     badge: "rounded-full border-slate-300 bg-slate-100 text-slate-800",
     interactive: "bg-slate-200",
-    dot: "bg-slate-500",
+  },
+  "In-Yard": {
+    badge: "rounded-md border-blue-300 bg-blue-100 text-blue-900",
+    interactive: "hover:bg-blue-200",
+  },
+  "Undergoing Inspection": {
+    badge: "rounded-md border-amber-300 bg-amber-100 text-amber-900",
+    interactive: "hover:bg-amber-200",
   },
   Released: {
-    badge: "rounded-full border-emerald-300 bg-emerald-100 text-emerald-900",
-    dot: "bg-emerald-600",
+      badge: "rounded-full border-emerald-300 bg-emerald-100 text-emerald-900",
+      interactive: "hover:bg-emerald-200"
   },
 }
 
@@ -91,7 +97,6 @@ export function CargoStatusCell({
 
   const statusPill = (
     <span className="inline-flex items-center gap-2">
-      <span className={`h-2 w-2 rounded-full ${currentStyle.dot}`} />
       <span>{status}</span>
     </span>
   )
@@ -120,7 +125,7 @@ export function CargoStatusCell({
           <ChevronDown className="h-3.5 w-3.5 opacity-70" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-52">
+      <DropdownMenuContent className="w-56">
         <DropdownMenuLabel>Cargo Status</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup
@@ -129,12 +134,7 @@ export function CargoStatusCell({
         >
           {CARGO_STATUS_STEPS.map((step) => (
             <DropdownMenuRadioItem key={step} value={step}>
-              <span className="inline-flex items-center gap-2">
-                <span
-                  className={`h-2 w-2 rounded-full ${STATUS_STYLES[step].dot}`}
-                />
-                {step}
-              </span>
+              <span className="inline-flex items-center gap-2">{step}</span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
