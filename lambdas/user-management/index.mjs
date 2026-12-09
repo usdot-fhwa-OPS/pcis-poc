@@ -438,10 +438,8 @@ export const handler = async (event) => {
         return await update(event);
       case "POST /deleteUser":
         return await deleteUser(event);
-      case "GET /listUsers":
-        return await listUsers(event);
       case "GET /listAvailableOperators":
-        return await listAvailableOperators;
+        return await listAvailableOperators(event);
       
       default:
         return response(404, { message: `Unsupported route: ${routeKey}` });
