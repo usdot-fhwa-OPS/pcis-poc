@@ -161,13 +161,8 @@ export function RecordOutcomeCell({
   return (
     <div className="text-center">
       <Dialog open={isDialogOpen} onOpenChange={handleOpenChange}>
-        <DialogTrigger asChild>
-          <Button
-            variant="ghost"
-            className="p-2"
-          >
-            <Pencil />
-          </Button>
+        <DialogTrigger render={<Button variant="ghost" className="p-2" />}>
+          <Pencil />
         </DialogTrigger>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>

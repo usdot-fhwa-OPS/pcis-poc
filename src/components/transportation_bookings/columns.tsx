@@ -360,8 +360,8 @@ return baseColumns1;
 };
 
 // The old modify dialog, for older Pending Pick Up rows that have no visit in the Reservations tables yet.
-// asChild: the pencil itself is the trigger, so when it's disabled it can't be clicked (a disabled button
-// nested inside the trigger used to look disabled but still open the dialog).
+// The pencil is the trigger itself (render) and the trigger is what's disabled, so a disabled pencil can't be clicked
+// (a disabled button nested inside the trigger used to look disabled but still open the dialog).
 function LegacyModifyCell({ row, table }: { row: Row<TransOpOngoingBookings>; table: Table<TransOpOngoingBookings> }) {
   const [date, setDate] = useState<Date | undefined>(new Date())
   const [time, setTime] = useState<string | undefined>(undefined)
@@ -392,10 +392,11 @@ function LegacyModifyCell({ row, table }: { row: Row<TransOpOngoingBookings>; ta
 
   return (
     <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-    <DialogTrigger asChild>
-      <Button variant="ghost" className="p-2" disabled={row.original.reservationStatus !== "Pending Pick Up" && row.original.reservationStatus !== "Late for Pick Up"}>
-        <Pencil />
-      </Button>
+    <DialogTrigger
+      disabled={row.original.reservationStatus !== "Pending Pick Up" && row.original.reservationStatus !== "Late for Pick Up"}
+      render={<Button variant="ghost" className="p-2" />}
+    >
+      <Pencil />
     </DialogTrigger>
     <DialogContent className="sm:max-w-[425px]">
       <DialogHeader>
