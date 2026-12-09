@@ -5,7 +5,9 @@ import outputs from '../../../amplify_outputs.json';
 
 import '@aws-amplify/ui-react/styles.css';
 import './authStyles.css';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate } from '@tanstack/react-router';
 
 Amplify.configure(outputs);
 I18n.putVocabularies(translations);
@@ -79,6 +81,34 @@ function Organization() {
   );
 }
 
+function TrackReservationTab() {
+  const navigate = useNavigate();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [tabList, setTabList] = useState<Element | null>(null);
+
+  useLayoutEffect(() => {
+    setTabList(anchor.current?.closest('[data-amplify-router]')?.querySelector('.amplify-tabs__list') ?? null);
+  }, []);
+
+  const goToTracking = () => navigate({ to: '/track' });
+
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {tabList
+        ? createPortal(
+            <button type="button" role="tab" aria-selected={false} className="amplify-tabs__item" onClick={goToTracking}>
+              Track Reservation
+            </button>,
+            tabList
+          )
+        : (
+          <Button variation="link" size="small" onClick={goToTracking}>Track a reservation without signing in</Button>
+        )}
+    </>
+  );
+}
+
 const Auth = ({ children }: { children: React.ReactNode }) => {
   
   return (
@@ -87,18 +117,19 @@ const Auth = ({ children }: { children: React.ReactNode }) => {
       loginMechanisms={['email']}
       formFields={formFields}
       components={{
+        SignIn: {
+          Header: TrackReservationTab,
+        },
         SignUp: {
+          Header: TrackReservationTab,
           FormFields() {
             return (
               <>
-                {/* Re-use default `Authenticator.SignUp.FormFields` */}
                 <Authenticator.SignUp.FormFields />
 
-                {/* Append custom fields */}
                 <SelectField className="amplify-field" label="Role" name="custom:role" required>
                   {roleOptions}
                 </SelectField>
-
                 
                 <Organization />
                 

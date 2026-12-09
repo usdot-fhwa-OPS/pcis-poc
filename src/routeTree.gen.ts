@@ -9,193 +9,218 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as VesselActivityRouteImport } from './routes/vessel-activity'
-import { Route as ReservationRouteImport } from './routes/reservation'
-import { Route as OperatorsRouteImport } from './routes/operators'
-import { Route as NotificationsRouteImport } from './routes/notifications'
-import { Route as ImportRouteImport } from './routes/import'
-import { Route as HazardousCargoRouteImport } from './routes/hazardous-cargo'
-import { Route as CargoRouteImport } from './routes/cargo'
-import { Route as CapacityRouteImport } from './routes/capacity'
-import { Route as BerthVesselRouteImport } from './routes/berth-vessel'
-import { Route as BerthRequestsRouteImport } from './routes/berth-requests'
-import { Route as BerthRequestModifyConfirmationRouteImport } from './routes/berth-request-modify-confirmation'
-import { Route as BerthRequestModifyRouteImport } from './routes/berth-request-modify'
-import { Route as BerthRequestConfirmationRouteImport } from './routes/berth-request-confirmation'
-import { Route as BerthRequestAddRouteImport } from './routes/berth-request-add'
-import { Route as BerthManagerRouteImport } from './routes/berth-manager'
+import { Route as TrackRouteImport } from './routes/track'
+import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedVesselActivityRouteImport } from './routes/_authenticated/vessel-activity'
+import { Route as AuthenticatedReservationRouteImport } from './routes/_authenticated/reservation'
+import { Route as AuthenticatedOperatorsRouteImport } from './routes/_authenticated/operators'
+import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
+import { Route as AuthenticatedImportRouteImport } from './routes/_authenticated/import'
+import { Route as AuthenticatedHazardousCargoRouteImport } from './routes/_authenticated/hazardous-cargo'
+import { Route as AuthenticatedCargoRouteImport } from './routes/_authenticated/cargo'
+import { Route as AuthenticatedCapacityRouteImport } from './routes/_authenticated/capacity'
+import { Route as AuthenticatedBerthVesselRouteImport } from './routes/_authenticated/berth-vessel'
+import { Route as AuthenticatedBerthRequestsRouteImport } from './routes/_authenticated/berth-requests'
+import { Route as AuthenticatedBerthRequestModifyConfirmationRouteImport } from './routes/_authenticated/berth-request-modify-confirmation'
+import { Route as AuthenticatedBerthRequestModifyRouteImport } from './routes/_authenticated/berth-request-modify'
+import { Route as AuthenticatedBerthRequestConfirmationRouteImport } from './routes/_authenticated/berth-request-confirmation'
+import { Route as AuthenticatedBerthRequestAddRouteImport } from './routes/_authenticated/berth-request-add'
+import { Route as AuthenticatedBerthManagerRouteImport } from './routes/_authenticated/berth-manager'
 import { Route as AvailableOperatorsRouteImport } from './routes/available-operators'
-import { Route as AnalyticsRouteImport } from './routes/analytics'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as HazardousCargoCargoUnitIDRouteImport } from './routes/hazardous-cargo.$cargoUnitID'
+import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
+import { Route as AuthenticatedHazardousCargoCargoUnitIDRouteImport } from './routes/_authenticated/hazardous-cargo.$cargoUnitID'
 
-const VesselActivityRoute = VesselActivityRouteImport.update({
-  id: '/vessel-activity',
-  path: '/vessel-activity',
+const TrackRoute = TrackRouteImport.update({
+  id: '/track',
+  path: '/track',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ReservationRoute = ReservationRouteImport.update({
-  id: '/reservation',
-  path: '/reservation',
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OperatorsRoute = OperatorsRouteImport.update({
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedVesselActivityRoute =
+  AuthenticatedVesselActivityRouteImport.update({
+    id: '/vessel-activity',
+    path: '/vessel-activity',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedReservationRoute =
+  AuthenticatedReservationRouteImport.update({
+    id: '/reservation',
+    path: '/reservation',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedOperatorsRoute = AuthenticatedOperatorsRouteImport.update({
   id: '/operators',
   path: '/operators',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
-const NotificationsRoute = NotificationsRouteImport.update({
-  id: '/notifications',
-  path: '/notifications',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ImportRoute = ImportRouteImport.update({
+const AuthenticatedNotificationsRoute =
+  AuthenticatedNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedImportRoute = AuthenticatedImportRouteImport.update({
   id: '/import',
   path: '/import',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
-const HazardousCargoRoute = HazardousCargoRouteImport.update({
-  id: '/hazardous-cargo',
-  path: '/hazardous-cargo',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CargoRoute = CargoRouteImport.update({
+const AuthenticatedHazardousCargoRoute =
+  AuthenticatedHazardousCargoRouteImport.update({
+    id: '/hazardous-cargo',
+    path: '/hazardous-cargo',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedCargoRoute = AuthenticatedCargoRouteImport.update({
   id: '/cargo',
   path: '/cargo',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
-const CapacityRoute = CapacityRouteImport.update({
+const AuthenticatedCapacityRoute = AuthenticatedCapacityRouteImport.update({
   id: '/capacity',
   path: '/capacity',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
-const BerthVesselRoute = BerthVesselRouteImport.update({
-  id: '/berth-vessel',
-  path: '/berth-vessel',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BerthRequestsRoute = BerthRequestsRouteImport.update({
-  id: '/berth-requests',
-  path: '/berth-requests',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BerthRequestModifyConfirmationRoute =
-  BerthRequestModifyConfirmationRouteImport.update({
+const AuthenticatedBerthVesselRoute =
+  AuthenticatedBerthVesselRouteImport.update({
+    id: '/berth-vessel',
+    path: '/berth-vessel',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedBerthRequestsRoute =
+  AuthenticatedBerthRequestsRouteImport.update({
+    id: '/berth-requests',
+    path: '/berth-requests',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedBerthRequestModifyConfirmationRoute =
+  AuthenticatedBerthRequestModifyConfirmationRouteImport.update({
     id: '/berth-request-modify-confirmation',
     path: '/berth-request-modify-confirmation',
-    getParentRoute: () => rootRouteImport,
+    getParentRoute: () => AuthenticatedRoute,
   } as any)
-const BerthRequestModifyRoute = BerthRequestModifyRouteImport.update({
-  id: '/berth-request-modify',
-  path: '/berth-request-modify',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BerthRequestConfirmationRoute =
-  BerthRequestConfirmationRouteImport.update({
+const AuthenticatedBerthRequestModifyRoute =
+  AuthenticatedBerthRequestModifyRouteImport.update({
+    id: '/berth-request-modify',
+    path: '/berth-request-modify',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedBerthRequestConfirmationRoute =
+  AuthenticatedBerthRequestConfirmationRouteImport.update({
     id: '/berth-request-confirmation',
     path: '/berth-request-confirmation',
-    getParentRoute: () => rootRouteImport,
+    getParentRoute: () => AuthenticatedRoute,
   } as any)
-const BerthRequestAddRoute = BerthRequestAddRouteImport.update({
-  id: '/berth-request-add',
-  path: '/berth-request-add',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BerthManagerRoute = BerthManagerRouteImport.update({
-  id: '/berth-manager',
-  path: '/berth-manager',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const AuthenticatedBerthRequestAddRoute =
+  AuthenticatedBerthRequestAddRouteImport.update({
+    id: '/berth-request-add',
+    path: '/berth-request-add',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedBerthManagerRoute =
+  AuthenticatedBerthManagerRouteImport.update({
+    id: '/berth-manager',
+    path: '/berth-manager',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AvailableOperatorsRoute = AvailableOperatorsRouteImport.update({
   id: '/available-operators',
   path: '/available-operators',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AnalyticsRoute = AnalyticsRouteImport.update({
+const AuthenticatedAnalyticsRoute = AuthenticatedAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HazardousCargoCargoUnitIDRoute =
-  HazardousCargoCargoUnitIDRouteImport.update({
+const AuthenticatedHazardousCargoCargoUnitIDRoute =
+  AuthenticatedHazardousCargoCargoUnitIDRouteImport.update({
     id: '/$cargoUnitID',
     path: '/$cargoUnitID',
-    getParentRoute: () => HazardousCargoRoute,
+    getParentRoute: () => AuthenticatedHazardousCargoRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/analytics': typeof AnalyticsRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/track': typeof TrackRoute
+  '/analytics': typeof AuthenticatedAnalyticsRoute
   '/available-operators': typeof AvailableOperatorsRoute
-  '/berth-manager': typeof BerthManagerRoute
-  '/berth-request-add': typeof BerthRequestAddRoute
-  '/berth-request-confirmation': typeof BerthRequestConfirmationRoute
-  '/berth-request-modify': typeof BerthRequestModifyRoute
-  '/berth-request-modify-confirmation': typeof BerthRequestModifyConfirmationRoute
-  '/berth-requests': typeof BerthRequestsRoute
-  '/berth-vessel': typeof BerthVesselRoute
-  '/capacity': typeof CapacityRoute
-  '/cargo': typeof CargoRoute
-  '/hazardous-cargo': typeof HazardousCargoRouteWithChildren
-  '/import': typeof ImportRoute
-  '/notifications': typeof NotificationsRoute
-  '/operators': typeof OperatorsRoute
-  '/reservation': typeof ReservationRoute
-  '/vessel-activity': typeof VesselActivityRoute
-  '/hazardous-cargo/$cargoUnitID': typeof HazardousCargoCargoUnitIDRoute
+  '/berth-manager': typeof AuthenticatedBerthManagerRoute
+  '/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
+  '/berth-request-confirmation': typeof AuthenticatedBerthRequestConfirmationRoute
+  '/berth-request-modify': typeof AuthenticatedBerthRequestModifyRoute
+  '/berth-request-modify-confirmation': typeof AuthenticatedBerthRequestModifyConfirmationRoute
+  '/berth-requests': typeof AuthenticatedBerthRequestsRoute
+  '/berth-vessel': typeof AuthenticatedBerthVesselRoute
+  '/capacity': typeof AuthenticatedCapacityRoute
+  '/cargo': typeof AuthenticatedCargoRoute
+  '/hazardous-cargo': typeof AuthenticatedHazardousCargoRouteWithChildren
+  '/import': typeof AuthenticatedImportRoute
+  '/notifications': typeof AuthenticatedNotificationsRoute
+  '/operators': typeof AuthenticatedOperatorsRoute
+  '/reservation': typeof AuthenticatedReservationRoute
+  '/vessel-activity': typeof AuthenticatedVesselActivityRoute
+  '/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/analytics': typeof AnalyticsRoute
+  '/track': typeof TrackRoute
+  '/analytics': typeof AuthenticatedAnalyticsRoute
   '/available-operators': typeof AvailableOperatorsRoute
-  '/berth-manager': typeof BerthManagerRoute
-  '/berth-request-add': typeof BerthRequestAddRoute
-  '/berth-request-confirmation': typeof BerthRequestConfirmationRoute
-  '/berth-request-modify': typeof BerthRequestModifyRoute
-  '/berth-request-modify-confirmation': typeof BerthRequestModifyConfirmationRoute
-  '/berth-requests': typeof BerthRequestsRoute
-  '/berth-vessel': typeof BerthVesselRoute
-  '/capacity': typeof CapacityRoute
-  '/cargo': typeof CargoRoute
-  '/hazardous-cargo': typeof HazardousCargoRouteWithChildren
-  '/import': typeof ImportRoute
-  '/notifications': typeof NotificationsRoute
-  '/operators': typeof OperatorsRoute
-  '/reservation': typeof ReservationRoute
-  '/vessel-activity': typeof VesselActivityRoute
-  '/hazardous-cargo/$cargoUnitID': typeof HazardousCargoCargoUnitIDRoute
+  '/berth-manager': typeof AuthenticatedBerthManagerRoute
+  '/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
+  '/berth-request-confirmation': typeof AuthenticatedBerthRequestConfirmationRoute
+  '/berth-request-modify': typeof AuthenticatedBerthRequestModifyRoute
+  '/berth-request-modify-confirmation': typeof AuthenticatedBerthRequestModifyConfirmationRoute
+  '/berth-requests': typeof AuthenticatedBerthRequestsRoute
+  '/berth-vessel': typeof AuthenticatedBerthVesselRoute
+  '/capacity': typeof AuthenticatedCapacityRoute
+  '/cargo': typeof AuthenticatedCargoRoute
+  '/hazardous-cargo': typeof AuthenticatedHazardousCargoRouteWithChildren
+  '/import': typeof AuthenticatedImportRoute
+  '/notifications': typeof AuthenticatedNotificationsRoute
+  '/operators': typeof AuthenticatedOperatorsRoute
+  '/reservation': typeof AuthenticatedReservationRoute
+  '/vessel-activity': typeof AuthenticatedVesselActivityRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/analytics': typeof AnalyticsRoute
+  '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/track': typeof TrackRoute
+  '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
   '/available-operators': typeof AvailableOperatorsRoute
-  '/berth-manager': typeof BerthManagerRoute
-  '/berth-request-add': typeof BerthRequestAddRoute
-  '/berth-request-confirmation': typeof BerthRequestConfirmationRoute
-  '/berth-request-modify': typeof BerthRequestModifyRoute
-  '/berth-request-modify-confirmation': typeof BerthRequestModifyConfirmationRoute
-  '/berth-requests': typeof BerthRequestsRoute
-  '/berth-vessel': typeof BerthVesselRoute
-  '/capacity': typeof CapacityRoute
-  '/cargo': typeof CargoRoute
-  '/hazardous-cargo': typeof HazardousCargoRouteWithChildren
-  '/import': typeof ImportRoute
-  '/notifications': typeof NotificationsRoute
-  '/operators': typeof OperatorsRoute
-  '/reservation': typeof ReservationRoute
-  '/vessel-activity': typeof VesselActivityRoute
-  '/hazardous-cargo/$cargoUnitID': typeof HazardousCargoCargoUnitIDRoute
+  '/_authenticated/berth-manager': typeof AuthenticatedBerthManagerRoute
+  '/_authenticated/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
+  '/_authenticated/berth-request-confirmation': typeof AuthenticatedBerthRequestConfirmationRoute
+  '/_authenticated/berth-request-modify': typeof AuthenticatedBerthRequestModifyRoute
+  '/_authenticated/berth-request-modify-confirmation': typeof AuthenticatedBerthRequestModifyConfirmationRoute
+  '/_authenticated/berth-requests': typeof AuthenticatedBerthRequestsRoute
+  '/_authenticated/berth-vessel': typeof AuthenticatedBerthVesselRoute
+  '/_authenticated/capacity': typeof AuthenticatedCapacityRoute
+  '/_authenticated/cargo': typeof AuthenticatedCargoRoute
+  '/_authenticated/hazardous-cargo': typeof AuthenticatedHazardousCargoRouteWithChildren
+  '/_authenticated/import': typeof AuthenticatedImportRoute
+  '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
+  '/_authenticated/operators': typeof AuthenticatedOperatorsRoute
+  '/_authenticated/reservation': typeof AuthenticatedReservationRoute
+  '/_authenticated/vessel-activity': typeof AuthenticatedVesselActivityRoute
+  '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/track'
     | '/analytics'
     | '/available-operators'
     | '/berth-manager'
@@ -216,7 +241,7 @@ export interface FileRouteTypes {
     | '/hazardous-cargo/$cargoUnitID'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
+    | '/track'
     | '/analytics'
     | '/available-operators'
     | '/berth-manager'
@@ -234,157 +259,166 @@ export interface FileRouteTypes {
     | '/operators'
     | '/reservation'
     | '/vessel-activity'
+    | '/'
     | '/hazardous-cargo/$cargoUnitID'
   id:
     | '__root__'
-    | '/'
-    | '/analytics'
+    | '/_authenticated'
+    | '/track'
+    | '/_authenticated/analytics'
     | '/available-operators'
-    | '/berth-manager'
-    | '/berth-request-add'
-    | '/berth-request-confirmation'
-    | '/berth-request-modify'
-    | '/berth-request-modify-confirmation'
-    | '/berth-requests'
-    | '/berth-vessel'
-    | '/capacity'
-    | '/cargo'
-    | '/hazardous-cargo'
-    | '/import'
-    | '/notifications'
-    | '/operators'
-    | '/reservation'
-    | '/vessel-activity'
-    | '/hazardous-cargo/$cargoUnitID'
+    | '/_authenticated/berth-manager'
+    | '/_authenticated/berth-request-add'
+    | '/_authenticated/berth-request-confirmation'
+    | '/_authenticated/berth-request-modify'
+    | '/_authenticated/berth-request-modify-confirmation'
+    | '/_authenticated/berth-requests'
+    | '/_authenticated/berth-vessel'
+    | '/_authenticated/capacity'
+    | '/_authenticated/cargo'
+    | '/_authenticated/hazardous-cargo'
+    | '/_authenticated/import'
+    | '/_authenticated/notifications'
+    | '/_authenticated/operators'
+    | '/_authenticated/reservation'
+    | '/_authenticated/vessel-activity'
+    | '/_authenticated/'
+    | '/_authenticated/hazardous-cargo/$cargoUnitID'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  AnalyticsRoute: typeof AnalyticsRoute
+  AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  TrackRoute: typeof TrackRoute
   AvailableOperatorsRoute: typeof AvailableOperatorsRoute
-  BerthManagerRoute: typeof BerthManagerRoute
-  BerthRequestAddRoute: typeof BerthRequestAddRoute
-  BerthRequestConfirmationRoute: typeof BerthRequestConfirmationRoute
-  BerthRequestModifyRoute: typeof BerthRequestModifyRoute
-  BerthRequestModifyConfirmationRoute: typeof BerthRequestModifyConfirmationRoute
-  BerthRequestsRoute: typeof BerthRequestsRoute
-  BerthVesselRoute: typeof BerthVesselRoute
-  CapacityRoute: typeof CapacityRoute
-  CargoRoute: typeof CargoRoute
-  HazardousCargoRoute: typeof HazardousCargoRouteWithChildren
-  ImportRoute: typeof ImportRoute
-  NotificationsRoute: typeof NotificationsRoute
-  OperatorsRoute: typeof OperatorsRoute
-  ReservationRoute: typeof ReservationRoute
-  VesselActivityRoute: typeof VesselActivityRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/vessel-activity': {
-      id: '/vessel-activity'
+    '/track': {
+      id: '/track'
+      path: '/track'
+      fullPath: '/track'
+      preLoaderRoute: typeof TrackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/': {
+      id: '/_authenticated/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/vessel-activity': {
+      id: '/_authenticated/vessel-activity'
       path: '/vessel-activity'
       fullPath: '/vessel-activity'
-      preLoaderRoute: typeof VesselActivityRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedVesselActivityRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/reservation': {
-      id: '/reservation'
+    '/_authenticated/reservation': {
+      id: '/_authenticated/reservation'
       path: '/reservation'
       fullPath: '/reservation'
-      preLoaderRoute: typeof ReservationRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedReservationRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/operators': {
-      id: '/operators'
+    '/_authenticated/operators': {
+      id: '/_authenticated/operators'
       path: '/operators'
       fullPath: '/operators'
-      preLoaderRoute: typeof OperatorsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedOperatorsRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/notifications': {
-      id: '/notifications'
+    '/_authenticated/notifications': {
+      id: '/_authenticated/notifications'
       path: '/notifications'
       fullPath: '/notifications'
-      preLoaderRoute: typeof NotificationsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedNotificationsRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/import': {
-      id: '/import'
+    '/_authenticated/import': {
+      id: '/_authenticated/import'
       path: '/import'
       fullPath: '/import'
-      preLoaderRoute: typeof ImportRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedImportRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/hazardous-cargo': {
-      id: '/hazardous-cargo'
+    '/_authenticated/hazardous-cargo': {
+      id: '/_authenticated/hazardous-cargo'
       path: '/hazardous-cargo'
       fullPath: '/hazardous-cargo'
-      preLoaderRoute: typeof HazardousCargoRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedHazardousCargoRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/cargo': {
-      id: '/cargo'
+    '/_authenticated/cargo': {
+      id: '/_authenticated/cargo'
       path: '/cargo'
       fullPath: '/cargo'
-      preLoaderRoute: typeof CargoRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedCargoRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/capacity': {
-      id: '/capacity'
+    '/_authenticated/capacity': {
+      id: '/_authenticated/capacity'
       path: '/capacity'
       fullPath: '/capacity'
-      preLoaderRoute: typeof CapacityRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedCapacityRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/berth-vessel': {
-      id: '/berth-vessel'
+    '/_authenticated/berth-vessel': {
+      id: '/_authenticated/berth-vessel'
       path: '/berth-vessel'
       fullPath: '/berth-vessel'
-      preLoaderRoute: typeof BerthVesselRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBerthVesselRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/berth-requests': {
-      id: '/berth-requests'
+    '/_authenticated/berth-requests': {
+      id: '/_authenticated/berth-requests'
       path: '/berth-requests'
       fullPath: '/berth-requests'
-      preLoaderRoute: typeof BerthRequestsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBerthRequestsRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/berth-request-modify-confirmation': {
-      id: '/berth-request-modify-confirmation'
+    '/_authenticated/berth-request-modify-confirmation': {
+      id: '/_authenticated/berth-request-modify-confirmation'
       path: '/berth-request-modify-confirmation'
       fullPath: '/berth-request-modify-confirmation'
-      preLoaderRoute: typeof BerthRequestModifyConfirmationRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBerthRequestModifyConfirmationRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/berth-request-modify': {
-      id: '/berth-request-modify'
+    '/_authenticated/berth-request-modify': {
+      id: '/_authenticated/berth-request-modify'
       path: '/berth-request-modify'
       fullPath: '/berth-request-modify'
-      preLoaderRoute: typeof BerthRequestModifyRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBerthRequestModifyRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/berth-request-confirmation': {
-      id: '/berth-request-confirmation'
+    '/_authenticated/berth-request-confirmation': {
+      id: '/_authenticated/berth-request-confirmation'
       path: '/berth-request-confirmation'
       fullPath: '/berth-request-confirmation'
-      preLoaderRoute: typeof BerthRequestConfirmationRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBerthRequestConfirmationRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/berth-request-add': {
-      id: '/berth-request-add'
+    '/_authenticated/berth-request-add': {
+      id: '/_authenticated/berth-request-add'
       path: '/berth-request-add'
       fullPath: '/berth-request-add'
-      preLoaderRoute: typeof BerthRequestAddRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBerthRequestAddRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/berth-manager': {
-      id: '/berth-manager'
+    '/_authenticated/berth-manager': {
+      id: '/_authenticated/berth-manager'
       path: '/berth-manager'
       fullPath: '/berth-manager'
-      preLoaderRoute: typeof BerthManagerRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedBerthManagerRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
     '/available-operators': {
       id: '/available-operators'
@@ -393,61 +427,89 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AvailableOperatorsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/analytics': {
-      id: '/analytics'
+    '/_authenticated/analytics': {
+      id: '/_authenticated/analytics'
       path: '/analytics'
       fullPath: '/analytics'
-      preLoaderRoute: typeof AnalyticsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedAnalyticsRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/hazardous-cargo/$cargoUnitID': {
-      id: '/hazardous-cargo/$cargoUnitID'
+    '/_authenticated/hazardous-cargo/$cargoUnitID': {
+      id: '/_authenticated/hazardous-cargo/$cargoUnitID'
       path: '/$cargoUnitID'
       fullPath: '/hazardous-cargo/$cargoUnitID'
-      preLoaderRoute: typeof HazardousCargoCargoUnitIDRouteImport
-      parentRoute: typeof HazardousCargoRoute
+      preLoaderRoute: typeof AuthenticatedHazardousCargoCargoUnitIDRouteImport
+      parentRoute: typeof AuthenticatedHazardousCargoRoute
     }
   }
 }
 
-interface HazardousCargoRouteChildren {
-  HazardousCargoCargoUnitIDRoute: typeof HazardousCargoCargoUnitIDRoute
+interface AuthenticatedHazardousCargoRouteChildren {
+  AuthenticatedHazardousCargoCargoUnitIDRoute: typeof AuthenticatedHazardousCargoCargoUnitIDRoute
 }
 
-const HazardousCargoRouteChildren: HazardousCargoRouteChildren = {
-  HazardousCargoCargoUnitIDRoute: HazardousCargoCargoUnitIDRoute,
+const AuthenticatedHazardousCargoRouteChildren: AuthenticatedHazardousCargoRouteChildren =
+  {
+    AuthenticatedHazardousCargoCargoUnitIDRoute:
+      AuthenticatedHazardousCargoCargoUnitIDRoute,
+  }
+
+const AuthenticatedHazardousCargoRouteWithChildren =
+  AuthenticatedHazardousCargoRoute._addFileChildren(
+    AuthenticatedHazardousCargoRouteChildren,
+  )
+
+interface AuthenticatedRouteChildren {
+  AuthenticatedAnalyticsRoute: typeof AuthenticatedAnalyticsRoute
+  AuthenticatedBerthManagerRoute: typeof AuthenticatedBerthManagerRoute
+  AuthenticatedBerthRequestAddRoute: typeof AuthenticatedBerthRequestAddRoute
+  AuthenticatedBerthRequestConfirmationRoute: typeof AuthenticatedBerthRequestConfirmationRoute
+  AuthenticatedBerthRequestModifyRoute: typeof AuthenticatedBerthRequestModifyRoute
+  AuthenticatedBerthRequestModifyConfirmationRoute: typeof AuthenticatedBerthRequestModifyConfirmationRoute
+  AuthenticatedBerthRequestsRoute: typeof AuthenticatedBerthRequestsRoute
+  AuthenticatedBerthVesselRoute: typeof AuthenticatedBerthVesselRoute
+  AuthenticatedCapacityRoute: typeof AuthenticatedCapacityRoute
+  AuthenticatedCargoRoute: typeof AuthenticatedCargoRoute
+  AuthenticatedHazardousCargoRoute: typeof AuthenticatedHazardousCargoRouteWithChildren
+  AuthenticatedImportRoute: typeof AuthenticatedImportRoute
+  AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
+  AuthenticatedOperatorsRoute: typeof AuthenticatedOperatorsRoute
+  AuthenticatedReservationRoute: typeof AuthenticatedReservationRoute
+  AuthenticatedVesselActivityRoute: typeof AuthenticatedVesselActivityRoute
+  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
 
-const HazardousCargoRouteWithChildren = HazardousCargoRoute._addFileChildren(
-  HazardousCargoRouteChildren,
+const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedAnalyticsRoute: AuthenticatedAnalyticsRoute,
+  AuthenticatedBerthManagerRoute: AuthenticatedBerthManagerRoute,
+  AuthenticatedBerthRequestAddRoute: AuthenticatedBerthRequestAddRoute,
+  AuthenticatedBerthRequestConfirmationRoute:
+    AuthenticatedBerthRequestConfirmationRoute,
+  AuthenticatedBerthRequestModifyRoute: AuthenticatedBerthRequestModifyRoute,
+  AuthenticatedBerthRequestModifyConfirmationRoute:
+    AuthenticatedBerthRequestModifyConfirmationRoute,
+  AuthenticatedBerthRequestsRoute: AuthenticatedBerthRequestsRoute,
+  AuthenticatedBerthVesselRoute: AuthenticatedBerthVesselRoute,
+  AuthenticatedCapacityRoute: AuthenticatedCapacityRoute,
+  AuthenticatedCargoRoute: AuthenticatedCargoRoute,
+  AuthenticatedHazardousCargoRoute:
+    AuthenticatedHazardousCargoRouteWithChildren,
+  AuthenticatedImportRoute: AuthenticatedImportRoute,
+  AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
+  AuthenticatedOperatorsRoute: AuthenticatedOperatorsRoute,
+  AuthenticatedReservationRoute: AuthenticatedReservationRoute,
+  AuthenticatedVesselActivityRoute: AuthenticatedVesselActivityRoute,
+  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+}
+
+const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
+  AuthenticatedRouteChildren,
 )
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  AnalyticsRoute: AnalyticsRoute,
+  AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  TrackRoute: TrackRoute,
   AvailableOperatorsRoute: AvailableOperatorsRoute,
-  BerthManagerRoute: BerthManagerRoute,
-  BerthRequestAddRoute: BerthRequestAddRoute,
-  BerthRequestConfirmationRoute: BerthRequestConfirmationRoute,
-  BerthRequestModifyRoute: BerthRequestModifyRoute,
-  BerthRequestModifyConfirmationRoute: BerthRequestModifyConfirmationRoute,
-  BerthRequestsRoute: BerthRequestsRoute,
-  BerthVesselRoute: BerthVesselRoute,
-  CapacityRoute: CapacityRoute,
-  CargoRoute: CargoRoute,
-  HazardousCargoRoute: HazardousCargoRouteWithChildren,
-  ImportRoute: ImportRoute,
-  NotificationsRoute: NotificationsRoute,
-  OperatorsRoute: OperatorsRoute,
-  ReservationRoute: ReservationRoute,
-  VesselActivityRoute: VesselActivityRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

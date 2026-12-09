@@ -16,7 +16,7 @@ import {
 } from "../ui/dropdown-menu"
 //Four Imports needed for Amplify Data Queries and CRUD methods
 
-import { UpcomingCargo } from "../../routes/cargo"
+import { UpcomingCargo } from "../../routes/_authenticated/cargo"
 import { saveCargoUnit } from "./cargo-units-client"
 
 

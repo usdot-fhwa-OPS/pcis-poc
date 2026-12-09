@@ -1,15 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useContext, useEffect, useState } from "react"
 
-import { BerthRequestDomain } from "../components/berth-requests/berth-request-domain"
+import { BerthRequestDomain } from "../../components/berth-requests/berth-request-domain"
 import {
   berthRequestList,
   berthRequestListForVesselAgent,
-} from "../components/berth-requests/berth-request-client"
-import { VesselActivityTable } from "../components/vessel-activity/vessel-activity-table"
-import { UserContext } from "../AppContext"
+} from "../../components/berth-requests/berth-request-client"
+import { VesselActivityTable } from "../../components/vessel-activity/vessel-activity-table"
+import { UserContext } from "../../AppContext"
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute("/vessel-activity")({
+export const Route = createFileRoute("/_authenticated/vessel-activity")({
+  beforeLoad: requireRouteAccess('/vessel-activity'),
   component: VesselActivityPage,
 })
 

@@ -1,5 +1,12 @@
-import React from "react"
-import { FileUp, Home, Ship, User, CalendarClock, BarChart, Anchor, Container, TriangleAlert, Gauge, LogOut, ShipWheel, Truck} from "lucide-react"
+import { LogOut } from 'lucide-react'
+import { useAuthenticator } from '@aws-amplify/ui-react'
+import {
+  Link,
+  useNavigate,
+  useRouteContext,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router'
 
 import {
   Sidebar,
@@ -65,39 +72,19 @@ const itemsByRole: Record<string, NavItem[]> = {
 }
 
 export function AppSidebar() {
-  const { user, signOut } = useAuthenticator()
+  const { signOut } = useAuthenticator()
   const navigate = useNavigate()
+  const router = useRouter()
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
+  const { auth } = useRouteContext({ from: '/_authenticated' })
 
-  const [userAttributes, setUserAttributes] = useState<{ role: string; email: string }>({
-    role: '',
-    email: '',
-  })
+  const filteredItems = getSidebarItemsForRole(auth.role)
 
-  useEffect(() => {
-    async function getUserAttributes() {
-      if (user) {
-        try {
-          const attributes = await fetchUserAttributes()
-          const roleAttribute = attributes['custom:role'] ?? 'No role assigned'
-          setUserAttributes({
-            role: roleAttribute,
-            email: attributes.email ?? 'No email found',
-          })
-        } catch (error) {
-          console.error('Error fetching user attributes', error)
-        }
-      }
-    }
-    getUserAttributes()
-  }, [user])
-
-  const filteredItems = itemsByRole[userAttributes.role] ?? []
-
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
     signOut()
-    navigate({ to: "/" })
+    await router.invalidate()
+    navigate({ to: '/' })
   }
 
   return (
@@ -110,18 +97,19 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu className="gap-1 px-2">
               {filteredItems.map((item) => {
-                const isActive = item.url === "/"
-                  ? currentPath === "/"
-                  : currentPath.startsWith(item.url)
+                const isActive =
+                  item.url === '/'
+                    ? currentPath === '/'
+                    : currentPath.startsWith(item.url)
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
                       asChild
                       className={cn(
-                        "h-10 rounded-lg text-sm font-medium transition-colors",
+                        'h-10 rounded-lg text-sm font-medium transition-colors',
                         isActive
-                          ? "bg-gray-900 text-white hover:bg-gray-900 hover:text-white"
-                          : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                          ? 'bg-gray-900 text-white hover:bg-gray-900 hover:text-white'
+                          : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                       )}
                     >
                       <Link to={item.url}>

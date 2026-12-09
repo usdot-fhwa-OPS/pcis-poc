@@ -7,8 +7,9 @@
 // its booking number (export moves, X-1), or the cargo unit's bill of lading number. Truck plate is not used.
 // Every failure returns the same 404, so a caller can't tell a wrong code from a wrong factor.
 //
-// What a guest sees follows the G-2 mockup (decided 2026-11-19): status, timeline, terminal, pickup window,
-// TWIC escort, driver, and per cargo unit the vessel, route, weight, hazard class, location, BCO and TC names.
+// What a guest sees follows the G-2 mockup (decided 2026-11-19): status, timeline, terminal (with its time zone),
+// pickup window, TWIC escort, driver, and per cargo unit the vessel, route, weight, hazard class, location, BCO and
+// TC names, plus which cargo units the entered factor matched.
 // It never returns email addresses, gangs, BL or booking numbers, gate passes or vehicles.
 
 import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
@@ -77,8 +78,33 @@ export function toCargoUnitView(move, unit = {}) {
   };
 }
 
-export function toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors }) {
-  const sortedMoves = [...moves].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+// Statuses that never have a terminal-confirmed time, even if startAt is set (it holds the requested time).
+const UNCONFIRMED_STATUSES = new Set(["REQUESTED", "DENIED"]);
+
+// The confirmed window, once the terminal has confirmed the visit: also while it is in progress, late, changed,
+// cancelled or finished, so the guest still sees when it was booked for. confirmedAt is set by I-4's confirm.
+// A visit cancelled while still REQUESTED was never confirmed, so it has no window.
+export function confirmedWindow(reservation) {
+  const wasConfirmed = Boolean(reservation.confirmedAt) || reservation.status === "CONFIRMED";
+  if (!wasConfirmed || UNCONFIRMED_STATUSES.has(reservation.status) || !reservation.startAt || !reservation.endAt) return null;
+  return { start: reservation.startAt, end: reservation.endAt };
+}
+
+// The cargo units whose own ID, booking number or BL equals the factor the guest entered, in move order, so the
+// page can show the unit they asked about. Returns IDs only; the factor values themselves never leave this route.
+export function findMatchedCargoUnitIDs(moves, cargoUnits, factor) {
+  const ids = sortMoves(moves)
+    .filter((m) => moveFactors(m).includes(factor) || cargoUnitFactors(cargoUnits.get(m.cargoUnitID)).includes(factor))
+    .map((m) => m.cargoUnitID);
+  return [...new Set(ids)];
+}
+
+function sortMoves(moves) {
+  return [...moves].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+}
+
+export function toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, matchedCargoUnitIDs = [] }) {
+  const sortedMoves = sortMoves(moves);
   const history = [...events]
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
     .map((e) => {
@@ -100,14 +126,19 @@ export function toTrackingView({ reservation, moves, cargoUnits, events, termina
       id: reservation.terminalId,
       name: terminalConfig?.terminalName || null,
       address: terminalConfig?.address || null,
+      // IANA zone saved with the terminal's weekly hours (C-8), e.g. "America/New_York". Show times in it.
+      timezone: terminalConfig?.timezone || null,
     },
-    window: reservation.status === "CONFIRMED" ? { start: reservation.startAt, end: reservation.endAt } : null,
+    window: confirmedWindow(reservation),
     requestedStartAt: orNull(reservation.preferredStartAt),
     twicEscortRequired: typeof reservation.twicEscortRequired === "boolean" ? reservation.twicEscortRequired : null,
     // The TC who requested the visit drives it (I-3).
     driver: { name: orNull(reservation.requestingUserName) },
     equipment: [...new Set(sortedMoves.map((m) => m.equipmentType).filter(Boolean))],
     cargoUnits: sortedMoves.map((m) => toCargoUnitView(m, cargoUnits.get(m.cargoUnitID))),
+    // Which of those units the guest's factor (cargo unit ID, BL or booking number) matched, so the page
+    // can show that unit without the BL or booking number itself ever leaving this route.
+    matchedCargoUnitIDs,
     history,
   };
 }
@@ -184,17 +215,15 @@ export function createReservationTrackingRoutes({ db, response, lookupUser = cog
       for (const reservation of reservations) {
         const moves = await byReservation(RESERVATION_MOVES_TABLE, RESERVATION_MOVES_GSI, reservation.reservationId);
         const cargoUnits = await loadCargoUnits(moves);
-        const matches =
-          moves.some((m) => moveFactors(m).includes(factor)) ||
-          [...cargoUnits.values()].some((u) => cargoUnitFactors(u).includes(factor));
-        if (!matches) continue;
+        const matchedCargoUnitIDs = findMatchedCargoUnitIDs(moves, cargoUnits, factor);
+        if (matchedCargoUnitIDs.length === 0) continue;
 
         const [events, terminalConfig] = await Promise.all([
           byReservation(RESERVATION_EVENTS_TABLE, RESERVATION_EVENTS_GSI, reservation.reservationId),
           reservation.terminalId ? getItem(BERTH_CONFIG_TABLE, { terminalId: reservation.terminalId }) : undefined,
         ]);
         const actors = await loadActors(events);
-        return response(200, toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors }));
+        return response(200, toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, matchedCargoUnitIDs }));
       }
       return response(404, NOT_FOUND);
     } catch (err) {
