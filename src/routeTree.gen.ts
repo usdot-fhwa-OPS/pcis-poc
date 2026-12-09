@@ -24,6 +24,7 @@ import { Route as BerthRequestModifyRouteImport } from './routes/berth-request-m
 import { Route as BerthRequestConfirmationRouteImport } from './routes/berth-request-confirmation'
 import { Route as BerthRequestAddRouteImport } from './routes/berth-request-add'
 import { Route as BerthManagerRouteImport } from './routes/berth-manager'
+import { Route as AvailableOperatorsRouteImport } from './routes/available-operators'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HazardousCargoCargoUnitIDRouteImport } from './routes/hazardous-cargo.$cargoUnitID'
@@ -105,6 +106,11 @@ const BerthManagerRoute = BerthManagerRouteImport.update({
   path: '/berth-manager',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AvailableOperatorsRoute = AvailableOperatorsRouteImport.update({
+  id: '/available-operators',
+  path: '/available-operators',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AnalyticsRoute = AnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
@@ -125,6 +131,7 @@ const HazardousCargoCargoUnitIDRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
+  '/available-operators': typeof AvailableOperatorsRoute
   '/berth-manager': typeof BerthManagerRoute
   '/berth-request-add': typeof BerthRequestAddRoute
   '/berth-request-confirmation': typeof BerthRequestConfirmationRoute
@@ -145,6 +152,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
+  '/available-operators': typeof AvailableOperatorsRoute
   '/berth-manager': typeof BerthManagerRoute
   '/berth-request-add': typeof BerthRequestAddRoute
   '/berth-request-confirmation': typeof BerthRequestConfirmationRoute
@@ -166,6 +174,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
+  '/available-operators': typeof AvailableOperatorsRoute
   '/berth-manager': typeof BerthManagerRoute
   '/berth-request-add': typeof BerthRequestAddRoute
   '/berth-request-confirmation': typeof BerthRequestConfirmationRoute
@@ -188,6 +197,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/analytics'
+    | '/available-operators'
     | '/berth-manager'
     | '/berth-request-add'
     | '/berth-request-confirmation'
@@ -208,6 +218,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/analytics'
+    | '/available-operators'
     | '/berth-manager'
     | '/berth-request-add'
     | '/berth-request-confirmation'
@@ -228,6 +239,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/analytics'
+    | '/available-operators'
     | '/berth-manager'
     | '/berth-request-add'
     | '/berth-request-confirmation'
@@ -249,6 +261,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnalyticsRoute: typeof AnalyticsRoute
+  AvailableOperatorsRoute: typeof AvailableOperatorsRoute
   BerthManagerRoute: typeof BerthManagerRoute
   BerthRequestAddRoute: typeof BerthRequestAddRoute
   BerthRequestConfirmationRoute: typeof BerthRequestConfirmationRoute
@@ -373,6 +386,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BerthManagerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/available-operators': {
+      id: '/available-operators'
+      path: '/available-operators'
+      fullPath: '/available-operators'
+      preLoaderRoute: typeof AvailableOperatorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/analytics': {
       id: '/analytics'
       path: '/analytics'
@@ -412,6 +432,7 @@ const HazardousCargoRouteWithChildren = HazardousCargoRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnalyticsRoute: AnalyticsRoute,
+  AvailableOperatorsRoute: AvailableOperatorsRoute,
   BerthManagerRoute: BerthManagerRoute,
   BerthRequestAddRoute: BerthRequestAddRoute,
   BerthRequestConfirmationRoute: BerthRequestConfirmationRoute,
