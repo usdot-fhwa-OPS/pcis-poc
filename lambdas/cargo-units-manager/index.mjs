@@ -812,7 +812,7 @@ const CLEARABLE = [
   "modifiedReservationTime",
 ];
 
-const ALLOWED_CARGO_STATUSES = new Set(["On-Ship", "Discharged", "Released"])
+const ALLOWED_CARGO_STATUSES = new Set(["On-Ship", "Discharged", "Released", "Under Inspection", "In-Yard"])
 
 function getActiveHolds(holds) {
   if (!holds || typeof holds !== "object" || Array.isArray(holds)) {
