@@ -4,6 +4,8 @@ import { fetchAuthSession, fetchUserAttributes } from 'aws-amplify/auth';
 import { useEffect, useState } from 'react';
 import {TerminalBookingsTable,TerminalBookingsCompleted} from "../components/terminal-bookings/terminal-bookings-table.tsx"
 import { ReservationReviewQueue } from "../components/reservation-cargo/reservation-review-queue.tsx"
+import { ActiveReservationsProvider } from "../components/reservation-cargo/active-reservations-provider.tsx"
+import { ChangeRequestQueue } from "../components/reservation-cargo/change-request-queue.tsx"
 import {TransportationBookingsTableUpcoming,  TransportationBookingsTableCompleted,TransportationBookingsTableOngoing} from "../components/transportation_bookings/transportation-bookings-table.tsx"
 import {BcoBookingsTableUpcoming,  BcoBookingsTableCompleted,BcoBookingsTableOngoing} from "../components/bco_bookings/bco-bookings-table.tsx"
 
@@ -666,6 +668,7 @@ function Index() {
               variant="compact"
             />
           )}
+          <ActiveReservationsProvider viewer="TERMINAL_OPERATOR" refreshKey={refresh} onChanged={async () => { await Promise.all([fetchterminal_operator_ongoing(), fetchTermOperatorCBookingsContainers(), fetchTerminalOperatorModified()]); }}>
           <Tabs defaultValue="requested">
             <TabsList className="flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200">
               <TabsTrigger value="requested" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Requested</TabsTrigger>
@@ -677,7 +680,13 @@ function Index() {
               <ReservationReviewQueue refreshKey={refresh} />
             </TabsContent>
             <TabsContent value="modification">
-              <TerminalBookingsTable data={terminalOpModifiedBookings} status="Modified" meta={{updateBooking}} />
+              <ChangeRequestQueue />
+              {terminalOpModifiedBookings.length > 0 && (
+                <div className="mt-6">
+                  <p className="mb-2 text-sm font-semibold text-gray-700">Older change requests</p>
+                  <TerminalBookingsTable data={terminalOpModifiedBookings} status="Modified" meta={{updateBooking}} />
+                </div>
+              )}
             </TabsContent>
             <TabsContent value="ongoing">
               <TerminalBookingsTable data={terminalopBookingongoing} status="Ongoing" meta={{updateBooking,markBookingLate}} />
@@ -686,6 +695,7 @@ function Index() {
               < TerminalBookingsCompleted data={Terminal_CompletedData} status="Completed" meta={{updateBooking}}/>
             </TabsContent>
           </Tabs>
+          </ActiveReservationsProvider>
         </div>
       );
     }
@@ -704,6 +714,7 @@ function Index() {
           {!analyticsLoading && analyticsData?.data && (
             <TransOpAnalyticsDashboard data={analyticsData.data as TransOpAnalyticsData} variant="compact" />
           )}
+          <ActiveReservationsProvider viewer="TRANSPORTATION_COORDINATOR" refreshKey={refresh} onChanged={async () => { await Promise.all([fetchTransOpOngoing(), fetchTransOperatorCBookingsContainers()]); }}>
           <Tabs defaultValue="upcoming">
             <TabsList className="flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200">
               <TabsTrigger value="upcoming" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Upcoming</TabsTrigger>
@@ -732,6 +743,7 @@ function Index() {
               />
             </TabsContent>
           </Tabs>
+          </ActiveReservationsProvider>
         </div>
       );
     }
@@ -749,6 +761,7 @@ function Index() {
           {!analyticsLoading && analyticsData?.data && (
             <BcoAnalyticsDashboard data={analyticsData.data as BCOAnalyticsData} variant="compact" />
           )}
+          <ActiveReservationsProvider viewer="CARGO_OWNER" refreshKey={refresh} onChanged={async () => { await fetch_bco_ongoing(); }}>
           <Tabs defaultValue="upcoming">
             <TabsList className="flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200">
               <TabsTrigger value="upcoming" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Upcoming</TabsTrigger>
@@ -777,6 +790,7 @@ function Index() {
               />
             </TabsContent>
           </Tabs>
+          </ActiveReservationsProvider>
         </div>
       );
     }

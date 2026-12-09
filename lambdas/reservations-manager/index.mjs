@@ -13,6 +13,7 @@
   import { createReservationRequestRoutes } from "./reservation-request.mjs";
   import { createReservationReviewRoutes } from "./reservation-review.mjs";
   import { createReservationTrackingRoutes } from "./reservation-tracking.mjs";
+  import { createReservationLifecycleRoutes } from "./reservation-lifecycle.mjs";
 
 
   const RESERVATIONS_TABLE = process.env.RESERVATIONS_TABLE || "Reservations";
@@ -571,9 +572,18 @@
   const reservationRequestRoutes = createReservationRequestRoutes({ db: dynamo, response });
   const reservationReviewRoutes = createReservationReviewRoutes({ db: dynamo, response });
   const reservationTrackingRoutes = createReservationTrackingRoutes({ db: dynamo, response });
+  const reservationLifecycleRoutes = createReservationLifecycleRoutes({ db: dynamo, response });
+
+  // The EventBridge rule that runs every minute (I-6): CONFIRMED visits become IN_PROGRESS when their slot starts.
+  const isScheduledEvent = (event) => event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event";
 
   export const handler = async (event) => {
     try {
+      if (isScheduledEvent(event)) {
+        const result = await reservationLifecycleRoutes.startDueReservations();
+        if (result.started) console.log("startDueReservations:", JSON.stringify(result));
+        return result;
+      }
       if (event.httpMethod === "OPTIONS") {
         return response(200, { ok: true });
       }
@@ -620,6 +630,16 @@
           return await reservationRequestRoutes.listReservableCargoUnits(event);
         case "PUT /createReservationRequest":
           return await reservationRequestRoutes.createReservationRequest(event);
+        case "GET /listActiveReservations":
+          return await reservationLifecycleRoutes.listActiveReservations(event);
+        case "POST /recordReservationOutcome":
+          return await reservationLifecycleRoutes.recordReservationOutcome(event);
+        case "POST /requestReservationChange":
+          return await reservationLifecycleRoutes.requestReservationChange(event);
+        case "POST /reviewReservationChange":
+          return await reservationLifecycleRoutes.reviewReservationChange(event);
+        case "POST /cancelReservation":
+          return await reservationLifecycleRoutes.cancelReservation(event);
 
         
         case "POST /public/track":

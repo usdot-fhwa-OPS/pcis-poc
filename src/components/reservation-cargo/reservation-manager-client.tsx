@@ -322,13 +322,20 @@ const readJsonOrThrow = async (response: Response) => {
     return body;
 }
 
-export const listEquipmentTypesForCargoUnit = async (cargoUnitID: string): Promise<EquipmentTypeOption[]> => {
-    const response = await fetch(`${RESERVATIONS_API}/listEquipmentTypes?cargoUnitID=${encodeURIComponent(cargoUnitID)}`, {
+// The days a Transportation Coordinator can book: today through two weeks ahead, each with its open intervals in
+// the terminal's local time ("07:00"-"17:00"); a closure replaces the day's hours (none = closed all day).
+export type BookingDay = { date: string, day: string, open: { open: string, close: string }[], closure?: string }
+export type BookingSchedule = { timeZone: string, horizonDays: number, lastDate: string, hoursSet: boolean, days: BookingDay[] }
+export type BookingOptions = { terminalId: string, items: EquipmentTypeOption[], schedule?: BookingSchedule }
+
+// Equipment and bookable days for a cargo unit's terminal (Reserve dialog) or a terminal (TO and TC changes).
+export const listBookingOptions = async (target: { cargoUnitID: string } | { terminalId: string }): Promise<BookingOptions> => {
+    const query = new URLSearchParams(target as Record<string, string>);
+    const response = await fetch(`${RESERVATIONS_API}/listEquipmentTypes?${query}`, {
         method: 'GET',
         headers: await idTokenHeaders()
     });
-    const body = await readJsonOrThrow(response);
-    return body.items as EquipmentTypeOption[];
+    return (await readJsonOrThrow(response)) as BookingOptions;
 }
 
 export const listReservableCargoUnits = async (cargoUnitID: string): Promise<ReservableCargoUnits> => {
@@ -497,11 +504,12 @@ export const modifyReservation = async (request: {
 }
 
 // Marks the request DENIED with a reason and keeps its history (the old version deleted moves and events).
-export const denyReservation = async (reservationId: string, reason: string) => {
+// reasonCode is the dialog's choice (OTHER for free text), kept for KPIs; reason is the text the TC sees.
+export const denyReservation = async (reservationId: string, reason: string, reasonCode = "OTHER") => {
     const response = await fetch(`${RESERVATIONS_API}/denyReservation`, {
         method: 'POST',
         headers: await idTokenHeaders(),
-        body: JSON.stringify({ reservationId, reason })
+        body: JSON.stringify({ reservationId, reason, reasonCode })
     });
     return readJsonOrThrow(response);
 }
@@ -512,4 +520,90 @@ export const listEquipmentTypesForTerminal = async (terminalId: string): Promise
         headers: await idTokenHeaders()
     });
     return (await readJsonOrThrow(response)).items as EquipmentTypeOption[];
+}
+
+// ---- I-6, I-7, I-8: a confirmed visit's life ----------------------------------------------------------------
+
+export type ActiveReservationStatus = "CONFIRMED" | "IN_PROGRESS" | "DENIED" | "CANCELLED" | "NO_SHOW"
+
+export type ReservationChangeRequest = {
+    changeRequestId: string,
+    startAt: string,
+    endAt: string,
+    durationMins: number,
+    overtimeAccepted: boolean,
+    note?: string,
+    requestedAt: string,
+    requestedBy: string,
+    requestedByName?: string
+}
+
+export type ActiveReservation = {
+    reservationId: string,
+    confirmationCode: string,
+    status: ActiveReservationStatus,
+    terminalId: string,
+    startAt: string,
+    endAt: string,
+    durationMins: number,
+    overtimeAccepted: boolean,
+    modifiedByTerminal: boolean,
+    requestingUserEmail: string,
+    requestingUserName: string | null,
+    cargoUnitIDs: string[],
+    // The slot is over and nothing has been recorded: the TO marks what happened.
+    requiresOutcome: boolean,
+    // A TC's reschedule or overtime waiting for the TO. The original booking stands meanwhile.
+    changeRequest: ReservationChangeRequest | null,
+    lastChangeDecision: { decision: "ACCEPT" | "DECLINE", note?: string, at: string } | null,
+    // For DENIED, CANCELLED and NO_SHOW: the reason or note left with it.
+    closedNote: { status: string, note: string | null, at: string, byRole: string | null } | null,
+    updatedAt: string
+}
+
+// The caller's visits: a TO's terminals, a TC's own, a BCO's cargo. Active ones plus those closed in the last 30 days.
+export const listActiveReservations = async (): Promise<ActiveReservation[]> => {
+    const response = await fetch(`${RESERVATIONS_API}/listActiveReservations`, { method: 'GET', headers: await idTokenHeaders() });
+    return (await readJsonOrThrow(response)).items as ActiveReservation[];
+}
+
+export type ReservationOutcome = "COMPLETED" | "NO_SHOW" | "CANCELLED" | "CHANGE_REQUESTED"
+
+// TO: what happened, or a reschedule (CHANGE_REQUESTED with startAt; overtimeAccepted when outside opening hours).
+export const recordReservationOutcome = async (request: {
+    reservationId: string,
+    outcome: ReservationOutcome,
+    note?: string,
+    startAt?: string,
+    durationMins?: number,
+    overtimeAccepted?: boolean
+}) => {
+    const response = await fetch(`${RESERVATIONS_API}/recordReservationOutcome`, {
+        method: 'POST', headers: await idTokenHeaders(), body: JSON.stringify(request)
+    });
+    return readJsonOrThrow(response);
+}
+
+// TC: ask to move the visit (later, or after hours with overtime). The terminal accepts or declines.
+export const requestReservationChange = async (request: { reservationId: string, startAt: string, overtimeAccepted?: boolean, note?: string }) => {
+    const response = await fetch(`${RESERVATIONS_API}/requestReservationChange`, {
+        method: 'POST', headers: await idTokenHeaders(), body: JSON.stringify(request)
+    });
+    return readJsonOrThrow(response);
+}
+
+// TO: answer a TC's change.
+export const reviewReservationChange = async (request: { reservationId: string, decision: "ACCEPT" | "DECLINE", note?: string }) => {
+    const response = await fetch(`${RESERVATIONS_API}/reviewReservationChange`, {
+        method: 'POST', headers: await idTokenHeaders(), body: JSON.stringify(request)
+    });
+    return readJsonOrThrow(response);
+}
+
+// TC: cancel straight away.
+export const cancelReservation = async (request: { reservationId: string, note?: string }) => {
+    const response = await fetch(`${RESERVATIONS_API}/cancelReservation`, {
+        method: 'POST', headers: await idTokenHeaders(), body: JSON.stringify(request)
+    });
+    return readJsonOrThrow(response);
 }

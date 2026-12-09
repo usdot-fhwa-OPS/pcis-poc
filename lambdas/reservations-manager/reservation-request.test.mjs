@@ -14,7 +14,7 @@ const TC = { email: "tc@example.com", "custom:role": "Trucking Operator", given_
 // In-memory stand-in for the DynamoDB document client.
 class FakeDb {
   constructor() {
-    this.tables = { CargoUnits: new Map(), TerminalResources: new Map(), Reservations: new Map(), ReservationMoves: new Map(), ReservationEvents: new Map() };
+    this.tables = { BerthConfig: new Map(), CargoUnits: new Map(), TerminalResources: new Map(), Reservations: new Map(), ReservationMoves: new Map(), ReservationEvents: new Map() };
     this.transactions = [];
     this.failNextTransaction = false;
   }
@@ -23,7 +23,7 @@ class FakeDb {
   }
   put(table, item) {
     const key = table === "TerminalResources" ? { terminalId: item.terminalId, sk: item.sk } : item;
-    const id = table === "TerminalResources" ? this.key(table, key) : item[{ CargoUnits: "cargoUnitID", Reservations: "reservationId", ReservationMoves: "moveId", ReservationEvents: "eventId" }[table]];
+    const id = table === "TerminalResources" ? this.key(table, key) : item[{ BerthConfig: "terminalId", CargoUnits: "cargoUnitID", Reservations: "reservationId", ReservationMoves: "moveId", ReservationEvents: "eventId" }[table]];
     this.tables[table].set(id, structuredClone(item));
   }
   async send(cmd) {
@@ -77,27 +77,27 @@ const response = (statusCode, body) => ({ statusCode, body });
 function setup({ claims = TC } = {}) {
   const db = new FakeDb();
   db.put("CargoUnits", {
-    cargoUnitID: "HLCU-1", terminalID: "NNMT", transopEmail: "TC@example.com", bcoEmail: "bco@example.com",
+    cargoUnitID: "HLCU-1", terminalID: "NHMT", transopEmail: "TC@example.com", bcoEmail: "bco@example.com",
     reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
   });
   db.put("CargoUnits", {
-    cargoUnitID: "HLCU-2", terminalID: "NNMT", transopEmail: "tc@example.com", bcoEmail: "bco@example.com",
+    cargoUnitID: "HLCU-2", terminalID: "NHMT", transopEmail: "tc@example.com", bcoEmail: "bco@example.com",
     reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
   });
   // Same BL: one of this TC's units that's still on the ship, and one assigned to another TC (never listed).
   db.put("CargoUnits", {
-    cargoUnitID: "HLCU-3", terminalID: "NNMT", transopEmail: "tc@example.com", bcoEmail: "bco@example.com",
+    cargoUnitID: "HLCU-3", terminalID: "NHMT", transopEmail: "tc@example.com", bcoEmail: "bco@example.com",
     reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Ship", holds: {},
   });
   db.put("CargoUnits", {
-    cargoUnitID: "HLCU-9", terminalID: "NNMT", transopEmail: "other@example.com", bcoEmail: "bco@example.com",
+    cargoUnitID: "HLCU-9", terminalID: "NHMT", transopEmail: "other@example.com", bcoEmail: "bco@example.com",
     reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
   });
   for (const id of ["HLCU-1", "HLCU-2", "HLCU-3", "HLCU-9"]) db.tables.CargoUnits.get(id).billOfLading = "BL-1";
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#FORKLIFT", record: { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, active: true } });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#HEAVY_LIFT_CRANE", record: { equipmentType: "HEAVY_LIFT_CRANE", label: "Heavy-Lift Crane", defaultDurationMins: 180, active: true } });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#CRANE", record: { equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: false } });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "GANG#1", record: { name: "Gang A" } });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "EQTYPE#FORKLIFT", record: { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, active: true } });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "EQTYPE#HEAVY_LIFT_CRANE", record: { equipmentType: "HEAVY_LIFT_CRANE", label: "Heavy-Lift Crane", defaultDurationMins: 180, active: true } });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "EQTYPE#CRANE", record: { equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: false } });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "GANG#1", record: { name: "Gang A" } });
   const verify = async (token) => {
     if (token !== "good") throw new Error("bad token");
     return claims;
@@ -119,7 +119,7 @@ describe("listEquipmentTypes", () => {
     const { routes } = setup();
     const res = await routes.listEquipmentTypes(authed({ queryStringParameters: { cargoUnitID: "HLCU-1" } }));
     assert.equal(res.statusCode, 200);
-    assert.equal(res.body.terminalId, "NNMT");
+    assert.equal(res.body.terminalId, "NHMT");
     assert.deepEqual(res.body.items.map((i) => i.equipmentType), ["FORKLIFT", "HEAVY_LIFT_CRANE"]);
   });
 
@@ -153,7 +153,7 @@ describe("createReservationRequest", () => {
 
     const reservation = ctx.db.tables.Reservations.get(res.body.reservationId);
     assert.equal(reservation.status, "REQUESTED");
-    assert.equal(reservation.terminalId, "NNMT");
+    assert.equal(reservation.terminalId, "NHMT");
     assert.equal(reservation.requestingUserEmail, "tc@example.com");
     assert.equal(reservation.executingUserEmail, "tc@example.com");
     assert.deepEqual(reservation.cargoOwnerEmails, ["bco@example.com"]);
@@ -330,7 +330,7 @@ describe("listReservableCargoUnits", () => {
     const res = await list(routes);
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.billOfLading, "BL-1");
-    assert.equal(res.body.terminalId, "NNMT");
+    assert.equal(res.body.terminalId, "NHMT");
     assert.deepEqual(
       res.body.units.map((u) => [u.cargoUnitID, u.available, u.reason]),
       [["HLCU-1", true, null], ["HLCU-2", true, null], ["HLCU-3", false, "Still on the ship"]]
@@ -464,5 +464,70 @@ describe("createReservationRequest: Describe units", () => {
     delete db.tables.CargoUnits.get("HLCU-1").billOfLading;
     const res = await routes.createReservationRequest(createEvent(describeBody({ describedUnits: { cargoUnitID: "HLCU-1", quantity: 1 } })));
     assert.equal(res.statusCode, 422);
+  });
+});
+
+describe("booking window: two weeks ahead, opening hours, closures", () => {
+  // NOW is Wed 2026-11-18 10:00 in New York. NHMT is open Mon-Fri 07:00-17:00; Thanksgiving is closed, and
+  // Fri 11/27 opens 07:00-12:00 only. A forklift visit is 60 minutes.
+  const WEEK = { MON: [{ open: "07:00", close: "17:00" }], TUE: [{ open: "07:00", close: "17:00" }], WED: [{ open: "07:00", close: "17:00" }], THU: [{ open: "07:00", close: "17:00" }], FRI: [{ open: "07:00", close: "17:00" }], SAT: [], SUN: [] };
+  const withHours = () => {
+    const ctx = setup();
+    ctx.db.put("BerthConfig", { terminalId: "NHMT", timezone: "America/New_York", weeklyHours: WEEK });
+    ctx.db.put("TerminalResources", { terminalId: "NHMT", sk: "CLOSURE#2026-11-26", record: { entityType: "CLOSURE", date: "2026-11-26", reason: "Thanksgiving" } });
+    ctx.db.put("TerminalResources", { terminalId: "NHMT", sk: "CLOSURE#2026-11-27", record: { entityType: "CLOSURE", date: "2026-11-27", reason: "Half day", openIntervals: [{ open: "07:00", close: "12:00" }] } });
+    return ctx;
+  };
+  const request = (routes, preferredStartAt) =>
+    routes.createReservationRequest(createEvent({ preferredStartAt, equipmentType: "FORKLIFT", cargoUnitIDs: ["HLCU-1"] }));
+
+  test("accepts a visit inside opening hours, up to the last minute and up to two weeks ahead", async () => {
+    for (const start of ["2026-11-20T12:00:00.000Z", "2026-11-20T21:00:00.000Z", "2026-12-02T15:00:00.000Z"]) {
+      const { routes } = withHours();
+      const res = await request(routes, start);
+      assert.equal(res.statusCode, 201, `${start}: ${JSON.stringify(res.body)}`);
+    }
+  });
+
+  test("refuses more than two weeks ahead, weekends, closures, and visits that run past closing", async () => {
+    const cases = [
+      ["2026-12-03T15:00:00.000Z", /up to two weeks ahead, through Wed 12\/02\/2026/],
+      ["2026-11-21T15:00:00.000Z", /closed on Saturdays/],
+      ["2026-11-26T15:00:00.000Z", /closed on Thu 11\/26\/2026 \(Thanksgiving\)/],
+      ["2026-11-27T16:30:00.000Z", /opening hours on Fri 11\/27\/2026: 07:00–12:00/],
+      ["2026-11-20T21:30:00.000Z", /opening hours on Fri 11\/20\/2026: 07:00–17:00/],
+      ["2026-11-20T11:30:00.000Z", /opening hours/],
+    ];
+    for (const [start, message] of cases) {
+      const { db, routes } = withHours();
+      const res = await request(routes, start);
+      assert.equal(res.statusCode, 400, start);
+      assert.match(res.body.message, message);
+      assert.equal(db.tables.Reservations.size, 0);
+    }
+  });
+
+  test("a terminal with no hours saved only applies closures", async () => {
+    const { db, routes } = setup();
+    assert.equal((await request(routes, "2026-11-21T03:00:00.000Z")).statusCode, 201, "Fri 22:00 with no hours set");
+    db.put("TerminalResources", { terminalId: "NHMT", sk: "CLOSURE#2026-11-26", record: { date: "2026-11-26", reason: "Thanksgiving" } });
+    db.tables.CargoUnits.get("HLCU-2").reservationStatus = ACCEPTED_STATUS;
+    const closed = await routes.createReservationRequest(createEvent({ preferredStartAt: "2026-11-26T15:00:00.000Z", equipmentType: "FORKLIFT", cargoUnitIDs: ["HLCU-2"] }));
+    assert.equal(closed.statusCode, 400);
+  });
+
+  test("listEquipmentTypes returns the bookable days for the date picker", async () => {
+    const { routes } = withHours();
+    const res = await routes.listEquipmentTypes(authed({ queryStringParameters: { cargoUnitID: "HLCU-1" } }));
+    const { schedule } = res.body;
+    assert.equal(schedule.timeZone, "America/New_York");
+    assert.equal(schedule.days.length, 15);
+    assert.equal(schedule.days[0].date, "2026-11-18");
+    assert.equal(schedule.lastDate, "2026-12-02");
+    const byDate = Object.fromEntries(schedule.days.map((d) => [d.date, d]));
+    assert.deepEqual(byDate["2026-11-21"].open, []);
+    assert.equal(byDate["2026-11-26"].closure, "Thanksgiving");
+    assert.deepEqual(byDate["2026-11-27"].open, [{ open: "07:00", close: "12:00" }]);
+    assert.deepEqual(byDate["2026-11-20"].open, [{ open: "07:00", close: "17:00" }]);
   });
 });

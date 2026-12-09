@@ -7,6 +7,7 @@ import { TermOperatorCompletedBookings } from "../../routes/reservation.tsx"
 import { Badge } from "../ui/badge.tsx";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 import { ReservationStatusBadge, RecordOutcomeCell } from "../reservations/reservation-status.tsx";
+import { OperatorOutcomeCell, VisitStatusCell } from "../reservation-cargo/visit-cells.tsx";
 
 
 export const columns = (status: string): ColumnDef<any>[] => {
@@ -68,19 +69,13 @@ export const columns = (status: string): ColumnDef<any>[] => {
     baseColumns.push({
         accessorKey: "reservationStatus",
         header: () => <div className="text-center">Status</div>,
-        cell: ({ row }) => (
-          <ReservationStatusBadge
-            reservationDate={row.original.reservationDate}
-            reservationTime={row.original.reservationTime}
-            reservationStatus={row.original.reservationStatus}
-          />
-        ),
+        cell: ({ row }) => <VisitStatusCell unit={row.original} />,
       },
     {
       id: "recordOutcome",
       header: () => <div className="text-center">Record Outcome</div>,
       cell: ({ row, table }) => (
-        <RecordOutcomeCell row={row} table={table} />
+        <OperatorOutcomeCell unit={row.original} legacy={<RecordOutcomeCell row={row} table={table} />} />
       ),
       enableSorting: false,
       enableColumnFilter: false,

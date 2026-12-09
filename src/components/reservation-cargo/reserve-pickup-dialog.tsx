@@ -12,7 +12,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/
 import {
   createReservationRequest,
   EquipmentTypeOption,
-  listEquipmentTypesForCargoUnit,
+  listBookingOptions,
+  BookingSchedule,
   listReservableCargoUnits,
   ReservableCargoUnit,
   ReservableCargoUnits,
@@ -64,7 +65,12 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
   const [description, setDescription] = useState("");
   const [requestedStart, setRequestedStart] = useState<Date | undefined>();
   const [equipmentOptions, setEquipmentOptions] = useState<EquipmentTypeOption[]>([]);
+  const [schedule, setSchedule] = useState<BookingSchedule | undefined>();
   const [equipmentType, setEquipmentType] = useState<string | undefined>();
+  function chooseEquipment(value: string) {
+    setEquipmentType(value);
+    setRequestedStart(undefined);
+  }
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | undefined>();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -76,11 +82,12 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
     let cancelled = false;
     setIsLoading(true);
     setLoadError(undefined);
-    Promise.all([listReservableCargoUnits(cargoUnit.cargoUnitID), listEquipmentTypesForCargoUnit(cargoUnit.cargoUnitID)])
-      .then(([units, equipment]) => {
+    Promise.all([listReservableCargoUnits(cargoUnit.cargoUnitID), listBookingOptions({ cargoUnitID: cargoUnit.cargoUnitID })])
+      .then(([units, booking]) => {
         if (cancelled) return;
         setReservable(units);
-        setEquipmentOptions(equipment);
+        setEquipmentOptions(booking.items);
+        setSchedule(booking.schedule);
         // Start with the unit the TC clicked Reserve on, if it can go.
         const anchor = units.units.find((u) => u.cargoUnitID === cargoUnit.cargoUnitID);
         setSelectedIDs(anchor?.available && units.availableCount > 0 ? [anchor.cargoUnitID] : []);
@@ -114,6 +121,7 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
     setDescription("");
     setRequestedStart(undefined);
     setEquipmentType(undefined);
+    setSchedule(undefined);
     setLoadError(undefined);
   }
 
@@ -302,14 +310,9 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
                 </TabsContent>
               </Tabs>
 
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-medium">Requested Time</span>
-                <DateTimePicker onChange={setRequestedStart} />
-              </div>
-
               <div className="grid gap-2">
                 <span className="text-sm font-medium">Equipment Needed</span>
-                <Select value={equipmentType} onValueChange={setEquipmentType} disabled={equipmentOptions.length === 0}>
+                <Select value={equipmentType} onValueChange={chooseEquipment} disabled={equipmentOptions.length === 0}>
                   <SelectTrigger className="w-[260px]">
                     <SelectValue placeholder={equipmentOptions.length === 0 ? "No equipment available" : "Select equipment"} />
                   </SelectTrigger>
@@ -328,6 +331,25 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
                   Estimated Pickup Duration: {formatDuration(selectedEquipment.defaultDurationMins)}
                 </p>
               )}
+
+              <div className="grid gap-1">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-medium">Requested Time</span>
+                  {/* Keyed on the equipment: a different duration can rule out the time picked, so it starts over. */}
+                  <DateTimePicker
+                    key={equipmentType ?? "none"}
+                    onChange={setRequestedStart}
+                    schedule={schedule}
+                    durationMins={selectedEquipment?.defaultDurationMins}
+                    disabled={!selectedEquipment}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {selectedEquipment
+                    ? `Up to two weeks ahead${schedule ? ` (through ${formatScheduleDate(schedule.lastDate)})` : ""}, within the terminal's opening hours.`
+                    : "Choose the equipment first: the visit has to fit within the terminal's opening hours."}
+                </p>
+              </div>
 
               <div className="flex gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-900">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
@@ -354,4 +376,10 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
       </Dialog>
     </>
   );
+}
+
+// "2026-12-23" -> "Wed 12/23"
+function formatScheduleDate(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric" });
 }

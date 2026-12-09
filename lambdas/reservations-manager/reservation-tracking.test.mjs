@@ -7,7 +7,7 @@ const response = (statusCode, body) => ({ statusCode, body });
 const RESERVATION = {
   reservationId: "r1",
   confirmationCode: "PCIS-AB12-CD34",
-  terminalId: "NNMT",
+  terminalId: "NHMT",
   status: "CONFIRMED",
   modifiedByTerminal: true,
   startAt: "2026-11-20T14:00:00.000Z",
@@ -38,7 +38,7 @@ const CARGO = {
   "MSCU-2": { cargoUnitID: "MSCU-2", billOfLading: "BL-888", vesselID: "1002", containerStatus: "On-Ship" },
 };
 const BERTH_CONFIG = {
-  NNMT: { terminalId: "NNMT", terminalName: "Newport News Marine Terminal", address: "25th St & Warwick Blvd Newport News, VA 23607", timezone: "America/New_York", terminalEmail: "ops@example.com", overtimeRatePerHour: "250" },
+  NHMT: { terminalId: "NHMT", terminalName: "North Harbor Marine Terminal", address: "100 Example Pier Rd, Anytown, VA 00000", timezone: "America/New_York", terminalEmail: "ops@example.com", overtimeRatePerHour: "250" },
 };
 const PEOPLE = {
   "to@example.com": { name: "Carlos Martinez", role: "Terminal Operator" },
@@ -81,7 +81,7 @@ describe("POST /public/track", () => {
       status: "CONFIRMED",
       modifiedByTerminal: true,
       updatedAt: "2026-11-19T16:00:00.000Z",
-      terminal: { id: "NNMT", name: "Newport News Marine Terminal", address: "25th St & Warwick Blvd Newport News, VA 23607", timezone: "America/New_York" },
+      terminal: { id: "NHMT", name: "North Harbor Marine Terminal", address: "100 Example Pier Rd, Anytown, VA 00000", timezone: "America/New_York" },
       window: { start: "2026-11-20T14:00:00.000Z", end: "2026-11-20T15:30:00.000Z" },
       requestedStartAt: "2026-11-20T13:00:00.000Z",
       denialReason: null,
@@ -223,7 +223,7 @@ describe("POST /public/track", () => {
 
   test("a terminal with no BerthConfig record returns null name, address and time zone", async () => {
     const res = await track(fakeDb({ berthConfig: {} }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
-    assert.deepEqual(res.body.terminal, { id: "NNMT", name: null, address: null, timezone: null });
+    assert.deepEqual(res.body.terminal, { id: "NHMT", name: null, address: null, timezone: null });
   });
 
   test("an actor the lookup can't find shows as null, and the lookup runs once per person", async () => {

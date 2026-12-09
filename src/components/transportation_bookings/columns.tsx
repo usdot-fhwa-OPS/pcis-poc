@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 import { ReservePickupDialog } from "../reservation-cargo/reserve-pickup-dialog.tsx";
 import { ReservationStatusBadge } from "../reservations/reservation-status.tsx"
+import { CoordinatorModifyCell, CoordinatorStatusCell } from "../reservation-cargo/visit-cells.tsx";
+import { Row, Table } from "@tanstack/react-table";
 
 // Shortcut to generate times from 12:00 AM to 11:00 PM
 const TIME_OPTIONS = Array.from({ length: 24 }, (_, h) =>
@@ -252,18 +254,15 @@ export const OngoingColumn = (): ColumnDef<any>[] => {
     </div>,
       cell: ({ row, table }) => (
         <div className="w-[150px] text-center">
-          {row.original.reservationStatus === "Pending Reservation" ? (
-            <ReservePickupDialog
-              cargoUnit={row.original}
-              onRequested={(details) => (table.options.meta as TransOpDataTableMeta)?.showReservationConfirmation?.(details)}
-            />
-          ) : (
-            <ReservationStatusBadge
-              reservationDate={row.original.reservationDate}
-              reservationTime={row.original.reservationTime}
-              reservationStatus={row.original.reservationStatus}
-            />
-          )}
+          <CoordinatorStatusCell
+            unit={row.original}
+            reserve={
+              <ReservePickupDialog
+                cargoUnit={row.original}
+                onRequested={(details) => (table.options.meta as TransOpDataTableMeta)?.showReservationConfirmation?.(details)}
+              />
+            }
+          />
         </div>
       ),
     
@@ -271,106 +270,9 @@ export const OngoingColumn = (): ColumnDef<any>[] => {
     {
       accessorKey: "modifyBooking",
       header:()=><div className="text-center">Modify Reservation</div>,
-      cell: ({ row, table }) => {
-        const [date, setDate] = useState<Date | undefined>(new Date())
-        const [time, setTime] = useState<string | undefined>(undefined)
-        const [isCalendarOpen, setIsCalendarOpen] = useState(false)
-        const [isDialogOpen, setIsDialogOpen] = useState(false)
-        
-        const isDateTimeSelected = (): boolean => {
-          return !!date && !!time
-        }
-
-        const handleBooking = async () => {
-          const limit = await (table.options.meta as TransOpDataTableMeta)?.getTerminalCapacity() 
-          const bookingsLength = await (table.options.meta as TransOpDataTableMeta)?.getBookingsAmount(String(format(date!, "MM/dd/yyyy")))
-          if (bookingsLength >= limit) {
-            toast.error(`Terminal at capacity (Limit ${limit} per day). Please try a different date.`) 
-          } else {
-            (table.options.meta as TransOpDataTableMeta)?.updateTransOpBooking(row.original.cargoUnitID, "Pickup Modification Requested", String(format(date!, "MM/dd/yyyy")), time ?? "") 
-            setIsDialogOpen(false)
-          }
-        }
-
-        const handleDateSelect = (selectedDate: Date | undefined) => {
-          if (!selectedDate) return;
-          setDate(selectedDate)
-          // Keep the calendar open after selection
-          setIsCalendarOpen(true)
-        }
-
-        return (
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogTrigger>
-            <Button variant="ghost" className="p-2" onClick={() => setIsDialogOpen(true)} disabled={row.original.reservationStatus !== "Pending Pick Up" && row.original.reservationStatus !== "Late for Pick Up"}>
-              <Pencil />
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]">
-            <DialogHeader>
-              <DialogTitle>Modify Cargo Unit Pick-Up Reservation</DialogTitle>
-              <div className="text-sm">
-                {`Original Reservation: ${row.original.reservationDate} at  ${row.original.reservationTime}`}
-              </div>
-              <div className="text-sm text-muted-foreground">
-                
-                {`Vessel ID: ${row.original.vesselID} | Cargo Unit ID: ${row.original.cargoUnitID} | Origin: ${row.original.origin} | BCO: ${row.original.bcoName} | BCO Email: ${row.original.bcoEmail}`} 
-              </div>
-            </DialogHeader>
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <CalendarIcon className="h-4 w-4" />
-                <Popover modal={true} open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant={"outline"}
-                      className={cn("w-[280px] justify-start text-left font-normal", !date && "text-muted-foreground")}
-                      onClick={() => setIsCalendarOpen(true)}
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {date ? format(date, "MM/dd/yyyy") : <span>Pick a date</span>}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0">
-                    <Calendar mode="single" selected={date} disabled={{ before: new Date()}} onSelect={handleDateSelect} initialFocus />
-                  </PopoverContent>
-                </Popover>
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Clock className="h-4 w-4" />
-                <Select onValueChange={setTime}>
-                  <SelectTrigger className="w-[280px]">
-                    <SelectValue placeholder="Select time" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TIME_OPTIONS.map((timeOption) => (
-                      <SelectItem key={timeOption} value={timeOption}>
-                        {timeOption}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="flex justify-between">
-              <div className="text-sm text-muted-foreground">
-                {isDateTimeSelected()
-                  ? `Selected: ${format(date!, "MM/dd/yyyy")} ${time}`
-                  : "Please select both date and time"}
-              </div>
-              <Button 
-                type="submit" 
-                disabled={!date || !time} 
-                variant={!date || !time ? "outline" : "default"}
-                onClick={handleBooking}
-              >
-                Modify
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-        )
-      },
+      cell: ({ row, table }) => (
+        <CoordinatorModifyCell unit={row.original} legacy={<LegacyModifyCell row={row} table={table} />} />
+      ),
     },
     {
       accessorKey: "twicEscortRequired",
@@ -457,10 +359,106 @@ export const OngoingColumn = (): ColumnDef<any>[] => {
 return baseColumns1;
 };
 
+// The old modify dialog, for older Pending Pick Up rows that have no visit in the Reservations tables yet.
+// asChild: the pencil itself is the trigger, so when it's disabled it can't be clicked (a disabled button
+// nested inside the trigger used to look disabled but still open the dialog).
+function LegacyModifyCell({ row, table }: { row: Row<TransOpOngoingBookings>; table: Table<TransOpOngoingBookings> }) {
+  const [date, setDate] = useState<Date | undefined>(new Date())
+  const [time, setTime] = useState<string | undefined>(undefined)
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
 
+  const isDateTimeSelected = (): boolean => {
+    return !!date && !!time
+  }
 
+  const handleBooking = async () => {
+    const limit = await (table.options.meta as TransOpDataTableMeta)?.getTerminalCapacity() 
+    const bookingsLength = await (table.options.meta as TransOpDataTableMeta)?.getBookingsAmount(String(format(date!, "MM/dd/yyyy")))
+    if (bookingsLength >= limit) {
+      toast.error(`Terminal at capacity (Limit ${limit} per day). Please try a different date.`) 
+    } else {
+      (table.options.meta as TransOpDataTableMeta)?.updateTransOpBooking(row.original.cargoUnitID, "Pickup Modification Requested", String(format(date!, "MM/dd/yyyy")), time ?? "") 
+      setIsDialogOpen(false)
+    }
+  }
 
+  const handleDateSelect = (selectedDate: Date | undefined) => {
+    if (!selectedDate) return;
+    setDate(selectedDate)
+    // Keep the calendar open after selection
+    setIsCalendarOpen(true)
+  }
 
+  return (
+    <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+    <DialogTrigger asChild>
+      <Button variant="ghost" className="p-2" disabled={row.original.reservationStatus !== "Pending Pick Up" && row.original.reservationStatus !== "Late for Pick Up"}>
+        <Pencil />
+      </Button>
+    </DialogTrigger>
+    <DialogContent className="sm:max-w-[425px]">
+      <DialogHeader>
+        <DialogTitle>Modify Cargo Unit Pick-Up Reservation</DialogTitle>
+        <div className="text-sm">
+          {`Original Reservation: ${row.original.reservationDate} at  ${row.original.reservationTime}`}
+        </div>
+        <div className="text-sm text-muted-foreground">
 
-
-
+          {`Vessel ID: ${row.original.vesselID} | Cargo Unit ID: ${row.original.cargoUnitID} | Origin: ${row.original.origin} | BCO: ${row.original.bcoName} | BCO Email: ${row.original.bcoEmail}`} 
+        </div>
+      </DialogHeader>
+      <div className="grid gap-4 py-4">
+        <div className="grid grid-cols-4 items-center gap-4">
+          <CalendarIcon className="h-4 w-4" />
+          <Popover modal={true} open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant={"outline"}
+                className={cn("w-[280px] justify-start text-left font-normal", !date && "text-muted-foreground")}
+                onClick={() => setIsCalendarOpen(true)}
+              >
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {date ? format(date, "MM/dd/yyyy") : <span>Pick a date</span>}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0">
+              <Calendar mode="single" selected={date} disabled={{ before: new Date()}} onSelect={handleDateSelect} initialFocus />
+            </PopoverContent>
+          </Popover>
+        </div>
+        <div className="grid grid-cols-4 items-center gap-4">
+          <Clock className="h-4 w-4" />
+          <Select onValueChange={setTime}>
+            <SelectTrigger className="w-[280px]">
+              <SelectValue placeholder="Select time" />
+            </SelectTrigger>
+            <SelectContent>
+              {TIME_OPTIONS.map((timeOption) => (
+                <SelectItem key={timeOption} value={timeOption}>
+                  {timeOption}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="flex justify-between">
+        <div className="text-sm text-muted-foreground">
+          {isDateTimeSelected()
+            ? `Selected: ${format(date!, "MM/dd/yyyy")} ${time}`
+            : "Please select both date and time"}
+        </div>
+        <Button 
+          type="submit" 
+          disabled={!date || !time} 
+          variant={!date || !time ? "outline" : "default"}
+          onClick={handleBooking}
+        >
+          Modify
+        </Button>
+      </div>
+    </DialogContent>
+  </Dialog>
+  )
+}

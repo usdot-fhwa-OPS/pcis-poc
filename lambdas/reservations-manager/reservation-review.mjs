@@ -5,7 +5,7 @@
 //   POST /acceptReservation         { reservationId, gangIds: [...], equipmentUnitIds: [...], cargoUnitIDs?: [...] }
 //   POST /modifyReservation         { reservationId, startAt, equipmentTypes: [...], durationMins?, gangIds: [...],
 //                                     equipmentUnitIds: [...], cargoUnitIDs?: [...] }
-//   POST /denyReservation           { reservationId, reason }
+//   POST /denyReservation           { reservationId, reason, reasonCode? }  reasonCode from the dialog's list, or OTHER
 //   GET  /listGangAvailability      ?terminalId=&startAt=&endAt=  which gangs and equipment units are offline
 //                                   (outages) in that window
 //
@@ -105,6 +105,35 @@ export function unitProblem(cargoUnitID, unit, reservation) {
   }
   return null;
 }
+
+// Gives a cargo unit back to the TC when its visit ends without a pickup (deny, cancel, no show), so they can request
+// again. Only a unit that still points at this reservation is touched: if the BCO has since unassigned or reassigned
+// it, its status is theirs, and only this visit's leftover date and time are cleared.
+export function releaseUnitUpdate(unit, reservation, nowIso) {
+  const rid = reservation.reservationId;
+  const stillHeld = unit.assignmentStatus === ASSIGNMENT_ACCEPTED && sameEmail(unit.transopEmail, reservation.requestingUserEmail);
+  const values = { ":rid": rid, ":now": nowIso };
+  let set = "updatedAt = :now";
+  let condition = "reservationId = :rid";
+  if (stillHeld) {
+    Object.assign(values, { ":accepted": ACCEPTED_STATUS, ":no": false, ":yes": true, ":assigned": ASSIGNMENT_ACCEPTED, ":tc": unit.transopEmail });
+    set += ", reservationStatus = :accepted, isTerminalNotify = :no, isBCONotify = :no, isTransportationNotify = :yes";
+    condition += " AND assignmentStatus = :assigned AND transopEmail = :tc";
+  }
+  return {
+    Update: {
+      TableName: CARGO_UNITS_TABLE,
+      Key: { cargoUnitID: unit.cargoUnitID },
+      UpdateExpression: `SET ${set} REMOVE reservationDate, reservationTime, reservationId`,
+      ConditionExpression: condition,
+      ExpressionAttributeValues: values,
+    },
+  };
+}
+
+// Deny reasons: the dialog offers a list (POV will supply the real one) plus "OTHER" with free text. The code is
+// kept for KPIs; the text is what the TC and guests see.
+export const MAX_REASON_CODE_LENGTH = 40;
 
 function uniqueStrings(value, what) {
   if (!Array.isArray(value)) return [];
@@ -780,35 +809,11 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     });
   }
 
-  // Deny gives each unit back to the TC, who can request another time. Only units that still point at this request
-  // are touched: if the BCO has since unassigned or reassigned one, its status is theirs, and only this request's
-  // leftover date and time are cleared. A described move named no cargo unit.
+  // Deny gives each unit back to the TC, who can request another time. A described move named no cargo unit.
   async function denyBridgeUpdates(reservation, moves, nowIso) {
-    const rid = reservation.reservationId;
     const unitMoves = moves.filter((m) => !isDescribedMove(m));
     const units = await Promise.all(unitMoves.map((m) => getCargoUnit(m.cargoUnitID)));
-    return units
-      .filter((unit) => unit?.reservationId === rid)
-      .map((unit) => {
-        const stillHeld = unit.assignmentStatus === ASSIGNMENT_ACCEPTED && sameEmail(unit.transopEmail, reservation.requestingUserEmail);
-        const values = { ":rid": rid, ":now": nowIso };
-        let set = "updatedAt = :now";
-        let condition = "reservationId = :rid";
-        if (stillHeld) {
-          Object.assign(values, { ":accepted": ACCEPTED_STATUS, ":no": false, ":yes": true, ":assigned": ASSIGNMENT_ACCEPTED, ":tc": unit.transopEmail });
-          set += ", reservationStatus = :accepted, isTerminalNotify = :no, isBCONotify = :no, isTransportationNotify = :yes";
-          condition += " AND assignmentStatus = :assigned AND transopEmail = :tc";
-        }
-        return {
-          Update: {
-            TableName: CARGO_UNITS_TABLE,
-            Key: { cargoUnitID: unit.cargoUnitID },
-            UpdateExpression: `SET ${set} REMOVE reservationDate, reservationTime, reservationId`,
-            ConditionExpression: condition,
-            ExpressionAttributeValues: values,
-          },
-        };
-      });
+    return units.filter((unit) => unit?.reservationId === reservation.reservationId).map((unit) => releaseUnitUpdate(unit, reservation, nowIso));
   }
 
   async function denyReservation(event) {
@@ -820,6 +825,10 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
       if (reason.length > MAX_REASON_LENGTH) {
         throw new HttpError(400, `The reason can be at most ${MAX_REASON_LENGTH} characters.`);
       }
+      const reasonCode = body.reasonCode === undefined ? "OTHER" : String(body.reasonCode).trim().toUpperCase();
+      if (!/^[A-Z0-9_]+$/.test(reasonCode) || reasonCode.length > MAX_REASON_CODE_LENGTH) {
+        throw new HttpError(400, "That deny reason isn't valid.");
+      }
       const reservation = await loadReservationForReview(user, body.reservationId);
       const moves = await loadMoves(reservation.reservationId);
       const nowIso = now().toISOString();
@@ -829,10 +838,11 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
           Update: {
             TableName: RESERVATIONS_TABLE,
             Key: { reservationId: reservation.reservationId },
-            UpdateExpression: "SET #s = :denied, deniedReason = :reason, deniedAt = :now, deniedBy = :by, updatedAt = :now",
+            UpdateExpression:
+              "SET #s = :denied, deniedReason = :reason, deniedReasonCode = :code, deniedAt = :now, deniedBy = :by, updatedAt = :now",
             ConditionExpression: "#s = :requested",
             ExpressionAttributeNames: { "#s": "status" },
-            ExpressionAttributeValues: { ":denied": "DENIED", ":requested": "REQUESTED", ":reason": reason, ":now": nowIso, ":by": user.email },
+            ExpressionAttributeValues: { ":denied": "DENIED", ":requested": "REQUESTED", ":reason": reason, ":code": reasonCode, ":now": nowIso, ":by": user.email },
           },
         },
         ...moves.map((move) => ({
@@ -845,11 +855,11 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
             ExpressionAttributeValues: { ":denied": "DENIED", ":now": nowIso, ":rid": reservation.reservationId },
           },
         })),
-        { Put: { TableName: RESERVATION_EVENTS_TABLE, Item: newEvent(reservation.reservationId, "DENIED", user, nowIso, { status: "DENIED", reason }) } },
+        { Put: { TableName: RESERVATION_EVENTS_TABLE, Item: newEvent(reservation.reservationId, "DENIED", user, nowIso, { status: "DENIED", reason, reasonCode }) } },
         ...(await denyBridgeUpdates(reservation, moves, nowIso)),
       ];
       await transact(items);
-      return { statusCode: 200, body: { reservationId: reservation.reservationId, status: "DENIED", reason } };
+      return { statusCode: 200, body: { reservationId: reservation.reservationId, status: "DENIED", reason, reasonCode } };
     });
   }
 

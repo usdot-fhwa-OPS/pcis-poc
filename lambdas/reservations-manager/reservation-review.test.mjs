@@ -4,7 +4,7 @@ import { createReservationReviewRoutes, LEGACY_CONFIRMED_STATUS } from "./reserv
 import { ACCEPTED_STATUS, LEGACY_REQUESTED_STATUS } from "./reservation-request.mjs";
 
 const NOW = new Date("2026-11-18T15:00:00Z");
-const TO = { email: "to@example.com", "custom:role": "Terminal Operator", "custom:terminalId": "PMT,NNMT" };
+const TO = { email: "to@example.com", "custom:role": "Terminal Operator", "custom:terminalId": "SHMT,NHMT" };
 
 const KEYS = { CargoUnits: "cargoUnitID", Reservations: "reservationId", ReservationMoves: "moveId", ReservationEvents: "eventId", BerthConfig: "terminalId" };
 
@@ -120,10 +120,10 @@ const response = (statusCode, body) => ({ statusCode, body });
 
 function setup({ claims = TO } = {}) {
   const db = new FakeDb();
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#FORKLIFT", record: { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, active: true } });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "EQTYPE#CRANE", record: { equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: true } });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "EQTYPE#FORKLIFT", record: { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, active: true } });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "EQTYPE#CRANE", record: { equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: true } });
   db.put("Reservations", {
-    reservationId: "R1", confirmationCode: "PCIS-AAAA-BBBB", status: "REQUESTED", terminalId: "NNMT",
+    reservationId: "R1", confirmationCode: "PCIS-AAAA-BBBB", status: "REQUESTED", terminalId: "NHMT",
     startAt: "2026-11-20T14:00:00.000Z", endAt: "2026-11-20T15:00:00.000Z", durationMins: 60,
     equipmentType: "FORKLIFT", unitSelection: "SELECTED", unitCount: 1,
     requestingUserEmail: "tc@example.com", createdAt: "2026-11-18T12:00:00.000Z",
@@ -131,7 +131,7 @@ function setup({ claims = TO } = {}) {
   db.put("ReservationMoves", { moveId: "M1", reservationId: "R1", cargoUnitID: "CU-1", equipmentType: "FORKLIFT", sequence: 1, status: "REQUESTED" });
   // R3: "Describe units", 2 units on BL-7. CU-7A and CU-7B are free, CU-7C is held, CU-7D belongs to another TC.
   db.put("Reservations", {
-    reservationId: "R3", confirmationCode: "PCIS-DDDD-EEEE", status: "REQUESTED", terminalId: "NNMT",
+    reservationId: "R3", confirmationCode: "PCIS-DDDD-EEEE", status: "REQUESTED", terminalId: "NHMT",
     startAt: "2026-11-22T14:00:00.000Z", endAt: "2026-11-22T15:00:00.000Z", durationMins: 60,
     equipmentType: "FORKLIFT", unitSelection: "DESCRIBED", unitCount: 2, billOfLading: "BL-7",
     requestingUserEmail: "tc@example.com", createdAt: "2026-11-18T13:00:00.000Z",
@@ -139,19 +139,19 @@ function setup({ claims = TO } = {}) {
   db.put("ReservationMoves", { moveId: "D1", reservationId: "R3", billOfLading: "BL-7", quantity: 2, description: "any 2 crates", equipmentType: "FORKLIFT", sequence: 1, status: "REQUESTED" });
   for (const [id, extra] of [["CU-7A", {}], ["CU-7B", {}], ["CU-7C", { holds: { customs: true } }], ["CU-7D", { transopEmail: "other@example.com" }]]) {
     db.put("CargoUnits", {
-      cargoUnitID: id, billOfLading: "BL-7", terminalID: "NNMT", containerStatus: "Released", bcoName: "BCO 7",
+      cargoUnitID: id, billOfLading: "BL-7", terminalID: "NHMT", containerStatus: "Released", bcoName: "BCO 7",
       transopEmail: "tc@example.com", assignmentStatus: "ACCEPTED", reservationStatus: ACCEPTED_STATUS, ...extra,
     });
   }
   db.put("CargoUnits", {
-    cargoUnitID: "CU-1", vesselID: "1001", terminalID: "NNMT", bcoName: "BCO", transopName: "TC", transopEmail: "tc@example.com",
+    cargoUnitID: "CU-1", vesselID: "1001", terminalID: "NHMT", bcoName: "BCO", transopName: "TC", transopEmail: "tc@example.com",
     assignmentStatus: "ACCEPTED", reservationStatus: LEGACY_REQUESTED_STATUS, reservationId: "R1", reservationDate: "11/20/2026", reservationTime: "09:00 AM",
   });
   db.put("Reservations", { reservationId: "R2", status: "REQUESTED", terminalId: "PORTX", startAt: "2026-11-21T14:00:00.000Z" });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "GANG#G1", record: { entityType: "GANG", gangId: "G1", name: "GANG F", equipmentType: ["FORKLIFT"], active: true } });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "GANG#G3", record: { entityType: "GANG", gangId: "G3", name: "GANG A", equipmentTypes: ["CRANE"], active: true } });
-  db.put("TerminalResources", { terminalId: "NNMT", sk: "GANG#G2", record: { entityType: "GANG", gangId: "G2", name: "GANG OLD", equipmentType: ["CRANE"], active: false } });
-  db.put("BerthConfig", { terminalId: "NNMT", terminalName: "Newport News Marine Terminal", timezone: "America/New_York" });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "GANG#G1", record: { entityType: "GANG", gangId: "G1", name: "GANG F", equipmentType: ["FORKLIFT"], active: true } });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "GANG#G3", record: { entityType: "GANG", gangId: "G3", name: "GANG A", equipmentTypes: ["CRANE"], active: true } });
+  db.put("TerminalResources", { terminalId: "NHMT", sk: "GANG#G2", record: { entityType: "GANG", gangId: "G2", name: "GANG OLD", equipmentType: ["CRANE"], active: false } });
+  db.put("BerthConfig", { terminalId: "NHMT", terminalName: "North Harbor Marine Terminal", timezone: "America/New_York" });
   for (const [unitId, name, equipmentType, extra] of [
     ["U-F1", "Forklift 1", "FORKLIFT", {}],
     ["U-F2", "Forklift 2", "FORKLIFT", {}],
@@ -159,7 +159,7 @@ function setup({ claims = TO } = {}) {
     ["U-F9", "Forklift 9", "FORKLIFT", { active: false }],
     ["U-C1", "Crane 1", "CRANE", {}],
   ]) {
-    db.put("TerminalResources", { terminalId: "NNMT", sk: `UNIT#${unitId}`, record: { entityType: "UNIT", unitId, name, equipmentType, inService: true, active: true, ...extra } });
+    db.put("TerminalResources", { terminalId: "NHMT", sk: `UNIT#${unitId}`, record: { entityType: "UNIT", unitId, name, equipmentType, inService: true, active: true, ...extra } });
   }
   db.put("TerminalResources", { terminalId: "PORTX", sk: "UNIT#U-X1", record: { entityType: "UNIT", unitId: "U-X1", name: "Forklift X", equipmentType: "FORKLIFT", inService: true, active: true } });
   db.put("TerminalResources", { terminalId: "PORTX", sk: "GANG#G9", record: { entityType: "GANG", gangId: "G9", name: "GANG X", equipmentTypes: ["CRANE"], active: true } });
@@ -189,7 +189,7 @@ describe("listReservationRequests", () => {
     assert.equal(r1.moves[0].vesselID, "1001");
     assert.equal(r1.moves[0].transopName, "TC");
     assert.deepEqual(
-      res.body.gangs.NNMT.map((g) => g.name),
+      res.body.gangs.NHMT.map((g) => g.name),
       ["GANG A", "GANG F"],
       "active gangs only, sorted by name"
     );
@@ -557,7 +557,7 @@ describe("denyReservation", () => {
 describe("offline gangs (outages)", () => {
   // R1 is requested for 2026-11-20 14:00-15:00 UTC = 09:00-10:00 in New York.
   const outage = (extra) => ({
-    terminalId: "NNMT", sk: `OUTAGE#${extra.outageId}`,
+    terminalId: "NHMT", sk: `OUTAGE#${extra.outageId}`,
     record: { entityType: "OUTAGE", resourceType: "GANG", resourceId: "G1", reason: "Maintenance", active: true, ...extra },
   });
 
@@ -605,18 +605,18 @@ describe("offline gangs (outages)", () => {
     const { db, routes } = setup();
     db.put("TerminalResources", outage({ outageId: "O1", startAt: "2026-11-20T09:30:00", endAt: "2026-11-20T11:00:00" }));
     const ask = (q) => routes.listGangAvailability({ headers: { Authorization: "Bearer good" }, queryStringParameters: q });
-    const res = await ask({ terminalId: "NNMT", startAt: "2026-11-20T14:00:00.000Z", endAt: "2026-11-20T15:00:00.000Z" });
+    const res = await ask({ terminalId: "NHMT", startAt: "2026-11-20T14:00:00.000Z", endAt: "2026-11-20T15:00:00.000Z" });
     assert.equal(res.statusCode, 200);
     assert.deepEqual(Object.keys(res.body.offlineGangs), ["G1"]);
-    assert.deepEqual((await ask({ terminalId: "NNMT", startAt: "2026-11-21T14:00:00.000Z", endAt: "2026-11-21T15:00:00.000Z" })).body.offlineGangs, {});
+    assert.deepEqual((await ask({ terminalId: "NHMT", startAt: "2026-11-21T14:00:00.000Z", endAt: "2026-11-21T15:00:00.000Z" })).body.offlineGangs, {});
     assert.equal((await ask({ terminalId: "OTHER", startAt: "2026-11-20T14:00:00.000Z", endAt: "2026-11-20T15:00:00.000Z" })).statusCode, 404);
-    assert.equal((await ask({ terminalId: "NNMT", startAt: "2026-11-20T15:00:00.000Z", endAt: "2026-11-20T14:00:00.000Z" })).statusCode, 400);
+    assert.equal((await ask({ terminalId: "NHMT", startAt: "2026-11-20T15:00:00.000Z", endAt: "2026-11-20T14:00:00.000Z" })).statusCode, 400);
   });
 });
 
 describe("equipment units", () => {
   const unitOutage = (extra) => ({
-    terminalId: "NNMT", sk: `OUTAGE#${extra.outageId}`,
+    terminalId: "NHMT", sk: `OUTAGE#${extra.outageId}`,
     record: { entityType: "OUTAGE", resourceType: "UNIT", resourceId: "U-F1", reason: "Maintenance", active: true, ...extra },
   });
 
@@ -624,7 +624,7 @@ describe("equipment units", () => {
     const { routes } = setup();
     const res = await getList(routes);
     assert.deepEqual(
-      res.body.equipmentUnits.NNMT.map((u) => [u.name, u.equipmentType, u.inService]),
+      res.body.equipmentUnits.NHMT.map((u) => [u.name, u.equipmentType, u.inService]),
       [["Crane 1", "CRANE", true], ["Forklift 1", "FORKLIFT", true], ["Forklift 2", "FORKLIFT", true], ["Forklift 3", "FORKLIFT", false]]
     );
     assert.deepEqual(res.body.items[0].offlineEquipmentUnits, {});
@@ -702,7 +702,7 @@ describe("equipment units", () => {
     db.put("TerminalResources", unitOutage({ outageId: "O1", startAt: "2026-11-20T09:30:00", endAt: "2026-11-20T11:00:00" }));
     const res = await routes.listGangAvailability({
       headers: { Authorization: "Bearer good" },
-      queryStringParameters: { terminalId: "NNMT", startAt: "2026-11-20T14:00:00.000Z", endAt: "2026-11-20T15:00:00.000Z" },
+      queryStringParameters: { terminalId: "NHMT", startAt: "2026-11-20T14:00:00.000Z", endAt: "2026-11-20T15:00:00.000Z" },
     });
     assert.deepEqual(res.body.offlineGangs, {});
     assert.deepEqual(Object.keys(res.body.offlineEquipmentUnits), ["U-F1"]);

@@ -5,6 +5,10 @@
 //   GET /listReservableCargoUnits?cargoUnitID=...   the TC's units on that unit's Bill of Lading, for the Reserve dialog
 //   PUT /createReservationRequest
 //
+// Booking window (stakeholder feedback, Dec 2026): no past times, at most two weeks ahead, and the whole visit inside
+// the terminal's opening hours, taking closures and holidays into account (see terminal-schedule.mjs).
+// listEquipmentTypes returns the bookable days ("schedule") so the date picker can offer only those.
+//
 // The Reserve dialog has two tabs (stakeholder feedback, Dec 2026): "Select units" picks known cargo unit IDs on one
 // Bill of Lading, and "Describe units" asks for a number of units on that BL with a free-text description (weight,
 // dimensions, or "any 3"); the Terminal Operator picks the actual units at review. A visit uses one tab, one
@@ -17,6 +21,7 @@ import { randomBytes } from "crypto";
 import { v4 as uuidv4 } from "uuid";
 import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { CognitoJwtVerifier } from "aws-jwt-verify";
+import { bookingSchedule, closuresByDate, windowProblem } from "./terminal-schedule.mjs";
 
 export const RESERVATIONS_TABLE = process.env.RESERVATIONS_TABLE || "Reservations";
 export const RESERVATION_EVENTS_TABLE = process.env.RESERVATION_EVENTS_TABLE || "ReservationEvents";
@@ -36,7 +41,8 @@ const USER_POOL_CLIENT_IDS = (
   .filter(Boolean);
 
 // The old screens show reservation dates and times in the terminal's local time.
-const TERMINAL_TIME_ZONE = process.env.TERMINAL_TIME_ZONE || "America/New_York";
+export const TERMINAL_TIME_ZONE = process.env.TERMINAL_TIME_ZONE || "America/New_York";
+export const BERTH_CONFIG_TABLE = process.env.BERTH_CONFIG_TABLE || "BerthConfig";
 
 // Roles that act as a Transportation Coordinator (the "custom:role" values in Cognito).
 export const TC_ROLES = ["Trucking Operator", "Rail Operator", "Third Party Logistics Provider"];
@@ -154,6 +160,36 @@ export function legacyDateTime(date, timeZone = TERMINAL_TIME_ZONE) {
     hour12: true,
   }).format(date);
   return { reservationDate, reservationTime };
+}
+
+// A terminal's opening hours, closures and time zone, for terminal-schedule.mjs.
+export async function loadTerminalHours(db, terminalId) {
+  const [config, closures] = await Promise.all([
+    db.send(new GetCommand({ TableName: BERTH_CONFIG_TABLE, Key: { terminalId } })),
+    (async () => {
+      const records = [];
+      let ExclusiveStartKey;
+      do {
+        const page = await db.send(
+          new QueryCommand({
+            TableName: TERMINAL_RESOURCES_TABLE,
+            KeyConditionExpression: "terminalId = :t AND begins_with(sk, :p)",
+            ExpressionAttributeValues: { ":t": terminalId, ":p": "CLOSURE#" },
+            ExclusiveStartKey,
+          })
+        );
+        for (const item of page.Items || []) if (item.record) records.push(item.record);
+        ExclusiveStartKey = page.LastEvaluatedKey;
+      } while (ExclusiveStartKey);
+      return records;
+    })(),
+  ]);
+  const item = config.Item || {};
+  return {
+    timeZone: item.timezone || TERMINAL_TIME_ZONE,
+    weeklyHours: item.weeklyHours && typeof item.weeklyHours === "object" ? item.weeklyHours : null,
+    closures: closuresByDate(closures),
+  };
 }
 
 export function sameEmail(a, b) {
@@ -397,8 +433,8 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
 
       if (!terminalId) throw new HttpError(400, "A cargoUnitID or terminalId is required.");
 
-      const items = await queryEquipmentTypes(terminalId);
-      return { statusCode: 200, body: { terminalId, items } };
+      const [items, hours] = await Promise.all([queryEquipmentTypes(terminalId), loadTerminalHours(db, terminalId)]);
+      return { statusCode: 200, body: { terminalId, items, schedule: bookingSchedule({ now: now(), ...hours }) } };
     });
   }
 
@@ -570,6 +606,8 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
       const durationMins = equipment.defaultDurationMins;
       const startAt = preferredStart.toISOString();
       const endAt = new Date(preferredStart.getTime() + durationMins * 60 * 1000).toISOString();
+      const outside = windowProblem({ startAt, endAt, now: now(), ...(await loadTerminalHours(db, terminalId)) });
+      if (outside) throw new HttpError(400, outside);
       const nowIso = now().toISOString();
       const reservationId = uuidv4();
       const confirmationCode = generateConfirmationCode();

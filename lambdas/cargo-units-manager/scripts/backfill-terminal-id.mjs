@@ -1,8 +1,8 @@
 // One-off backfill: set CargoUnits.terminalID on rows that have none. Without it a unit can't be reserved (its
 // equipment can't be listed), and Terminal Operator screens never see it, since they filter on terminalID.
 //
-//   AWS_PROFILE=pcis AWS_REGION=us-east-1 node scripts/backfill-terminal-id.mjs --terminal NNMT           # dry run (default)
-//   AWS_PROFILE=pcis AWS_REGION=us-east-1 node scripts/backfill-terminal-id.mjs --terminal NNMT --apply   # write
+//   AWS_PROFILE=pcis AWS_REGION=us-east-1 node scripts/backfill-terminal-id.mjs --terminal NHMT           # dry run (default)
+//   AWS_PROFILE=pcis AWS_REGION=us-east-1 node scripts/backfill-terminal-id.mjs --terminal NHMT --apply   # write
 //
 // The terminal is given, not guessed: the old imports never wrote one, and a vessel can berth at more than one
 // terminal, so it can't be worked out from vesselID. --terminal must be a terminal in BerthConfig. Optional
@@ -22,7 +22,7 @@ const arg = (name) => {
 async function main() {
   const terminalId = arg("--terminal");
   const only = arg("--only")?.split(",").map((s) => s.trim()).filter(Boolean);
-  if (!terminalId) throw new Error("Give the terminal: --terminal NNMT");
+  if (!terminalId) throw new Error("Give the terminal: --terminal NHMT");
 
   const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
   const { Item: terminal } = await db.send(new GetCommand({ TableName: BERTH_CONFIG_TABLE, Key: { terminalId } }));
