@@ -18,58 +18,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "../../components/ui/sidebar"
-
-import { cn } from "../../lib/utils"
-import { useAuthenticator } from "@aws-amplify/ui-react"
-import { fetchUserAttributes } from 'aws-amplify/auth'
-import { useEffect, useState } from "react"
-import { useNavigate, useRouterState, Link} from "@tanstack/react-router"
-
-type NavItem = { title: string; url: string; icon: React.ElementType }
-
-const itemsByRole: Record<string, NavItem[]> = {
-  "Terminal Operator": [
-    { title: "Home", url: "/", icon: Home },
-    { title: "Capacity Planning", url: "/capacity", icon: Gauge },
-    { title: "Berth Reservations", url: "/berth-manager", icon: Anchor },
-    { title: "Hazardous Cargo", url: "/hazardous-cargo", icon: TriangleAlert },
-    { title: "Vessel Activity", url: "/vessel-activity", icon: Ship },
-    { title: "Available Users", url: "/operators", icon: User },
-    { title: "Upload Manifest", url: "/import", icon: FileUp },
-    { title: "Upcoming Cargo", url: "/cargo", icon: Container },
-    { title: "Cargo Reservations", url: "/reservation", icon: CalendarClock },
-    { title: "Analytics", url: "/analytics", icon: BarChart },
-  ],
-  "Beneficiary Cargo Owner": [
-    { title: "Home", url: "/", icon: Home },
-    { title: "Hazardous Cargo", url: "/hazardous-cargo", icon: TriangleAlert },
-    { title: "Cargo Reservations", url: "/reservation", icon: CalendarClock },
-    { title: "Analytics", url: "/analytics", icon: BarChart },
-  ],
-  "Vessel Agent": [
-    { title: "Home", url: "/", icon: Home },
-    { title: "Request Berth", url: "/berth-request-add", icon: ShipWheel },
-    { title: "Berth Reservations", url: "/berth-vessel", icon: Anchor },
-    { title: "Vessel Activity", url: "/vessel-activity", icon: Ship },
-    { title: "Hazardous Cargo", url: "/hazardous-cargo", icon: TriangleAlert },
-  ],
-  "Trucking Operator": [
-    { title: "Home", url: "/", icon: Home },
-    { title: "Cargo Reservations", url: "/reservation", icon: CalendarClock },
-    { title: "Analytics", url: "/analytics", icon: BarChart },
-  ],
-  "Rail Operator": [
-    { title: "Home", url: "/", icon: Home },
-    { title: "Cargo Reservations", url: "/reservation", icon: CalendarClock },
-    { title: "Analytics", url: "/analytics", icon: BarChart },
-  ],
-  "Third Party Logistics Provider": [
-    { title: "Home", url: "/", icon: Home },
-    { title: "Cargo Reservations", url: "/reservation", icon: CalendarClock },
-    { title: "Available Operators", url: "/available-operators", icon: Truck },
-  ],
-}
+} from '../../components/ui/sidebar'
+import { cn } from '../../lib/utils'
+import { getSidebarItemsForRole } from '../../lib/roleRoutes'
 
 export function AppSidebar() {
   const { signOut } = useAuthenticator()

@@ -1,10 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from "react"
-import { User, columns } from "../components/users/columns"
-import { DataTable } from "../components/users/users-table"
-import { listAvailableOperators } from "../components/user-management/user-management-api-client"
+import { User, columns } from "../../components/users/columns"
+import { DataTable } from "../../components/users/users-table"
+import { listAvailableOperators } from "../../components/user-management/user-management-api-client"
+import { requireRouteAccess } from "../../lib/auth"
 
-export const Route = createFileRoute('/available-operators')({
+export const Route = createFileRoute('/_authenticated/available-operators')({
+  beforeLoad: requireRouteAccess('/available-operators'),
   component: AvailableOperators,
 })
 
