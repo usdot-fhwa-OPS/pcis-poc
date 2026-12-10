@@ -13,10 +13,11 @@ type ReviewAction = { type: "accept" | "modify" | "deny"; reservation: Reservati
 
 type ReviewRow = {
   reservation: ReservationForReview;
+  billOfLading: string;
   confirmationCode: string;
   cargoUnitID: string;
-  vesselID: string;
   bcoName: string;
+  bcoEmail: string;
   transopName: string;
   transopEmail: string;
   startAt: string;
@@ -24,15 +25,25 @@ type ReviewRow = {
   durationMins: number;
 };
 
+const unique = (values: (string | null | undefined)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))];
+
 function toRow(reservation: ReservationForReview): ReviewRow {
   const first = reservation.moves[0];
-  const candidates = reservation.describedUnits?.candidates ?? [];
+  const described = reservation.describedUnits;
+  const candidates = described?.candidates ?? [];
+  const moveEmails = unique(reservation.moves.map((m) => m.bcoEmail));
   return {
     reservation,
+    billOfLading:
+      reservation.billOfLading ?? described?.billOfLading ?? (unique(reservation.moves.map((m) => m.billOfLading)).join(", ") || "—"),
     confirmationCode: reservation.confirmationCode,
-    cargoUnitID: cargoUnitsLabel(reservation),
-    vesselID: [...new Set([...reservation.moves.map((m) => m.vesselID), ...candidates.map((c) => c.vesselID)].filter(Boolean))].join(", "),
-    bcoName: [...new Set([...reservation.moves.map((m) => m.bcoName), ...candidates.map((c) => c.bcoName)].filter(Boolean))].join(", "),
+    // The Bill of Lading has its own column, so a "Describe units" request just says how many.
+    cargoUnitID: described
+      ? `${described.quantity} unit${described.quantity === 1 ? "" : "s"} (not yet picked)`
+      : cargoUnitsLabel(reservation),
+    bcoName: unique([...reservation.moves.map((m) => m.bcoName), ...candidates.map((c) => c.bcoName)]).join(", "),
+    // Unit records carry the BCO's email; a "Describe units" request has the emails saved on the reservation.
+    bcoEmail: (moveEmails.length ? moveEmails : reservation.cargoOwnerEmails ?? []).join(", "),
     transopName: first?.transopName || reservation.requestingUserName || "",
     transopEmail: reservation.requestingUserEmail,
     startAt: reservation.startAt,
@@ -83,10 +94,19 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
 
   const columns = useMemo<ColumnDef<ReviewRow>[]>(
     () => [
-      { accessorKey: "confirmationCode", header: "Confirmation Code" },
+      { accessorKey: "billOfLading", header: "Bill of Lading" },
       { accessorKey: "cargoUnitID", header: "Cargo Units" },
-      { accessorKey: "vesselID", header: "Vessel ID" },
-      { accessorKey: "bcoName", header: "BCO" },
+      { accessorKey: "confirmationCode", header: "Confirmation Code" },
+      {
+        accessorKey: "bcoName",
+        header: "BCO",
+        cell: ({ row }) => (
+          <div>
+            <p>{row.original.bcoName || "—"}</p>
+            <p className="text-xs text-gray-500 break-all">{row.original.bcoEmail}</p>
+          </div>
+        ),
+      },
       {
         accessorKey: "transopName",
         header: "Transportation Coordinator",
