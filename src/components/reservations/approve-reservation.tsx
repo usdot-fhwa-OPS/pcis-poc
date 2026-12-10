@@ -79,13 +79,12 @@ function AcceptForm({
         <DialogTitle className="text-lg">Accept Reservation</DialogTitle>
       </DialogHeader>
       <div className="px-4 min-h-0 overflow-y-auto grid gap-5">
-        <div className="flex items-start gap-4">
+        <div className="flex items-center gap-4">
           <span className="inline-flex shrink-0 rounded-full p-3 bg-green-100">
             <CircleCheckBig className="size-6 stroke-green-600" />
           </span>
-          <p className="text-gray-600">
-            Accept this request as it was made? It will be confirmed for {formatReservationTime(reservation.startAt)} and move to the
-            Ongoing tab. The Transportation Coordinator will be notified.
+          <p className="text-xs leading-5 text-muted-foreground">
+            This request will be confirmed for {formatReservationTime(reservation.startAt)}.
           </p>
         </div>
 

@@ -40,9 +40,6 @@ export function ReviewRequestSummary({ reservation }: { reservation: Reservation
           <dt className="text-muted-foreground">Units Requested</dt>
           <dd>
             {reservation.describedUnits.quantity} (unit IDs not known)
-            {reservation.describedUnits.description && (
-              <span className="block mt-0.5 whitespace-pre-wrap">"{reservation.describedUnits.description}"</span>
-            )}
           </dd>
         </>
       ) : (

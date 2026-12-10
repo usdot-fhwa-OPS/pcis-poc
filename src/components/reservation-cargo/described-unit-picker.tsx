@@ -1,3 +1,4 @@
+import { Info } from "lucide-react";
 import { Checkbox } from "../ui/checkbox";
 import { DescribedUnitsForReview } from "./reservation-manager-client";
 
@@ -18,6 +19,15 @@ export function DescribedUnitPicker({ described, value, onChange }: DescribedUni
 
   return (
     <div className="grid gap-2">
+      {described.description && (
+        <div className="flex gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-900">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            <span className="font-semibold">Note from the Transportation Coordinator: </span>
+            <span className="whitespace-pre-wrap">{described.description}</span>
+          </p>
+        </div>
+      )}
       <p className="text-sm font-semibold">
         Pick {quantity} cargo unit{quantity === 1 ? "" : "s"} <span className="text-red-600">*</span>
       </p>

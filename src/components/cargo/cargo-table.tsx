@@ -70,6 +70,8 @@ export function DataTable<TData, TValue>({
     getFilteredRowModel: getFilteredRowModel(),
     onRowSelectionChange: setRowSelection,
     getPaginationRowModel: getPaginationRowModel(),
+    // Saving a row's status or flag updates `data`; don't jump back to the first page when that happens.
+    autoResetPageIndex: false,
     state: {
       columnFilters,
       rowSelection,
@@ -103,9 +105,10 @@ export function DataTable<TData, TValue>({
             value={
               (table.getColumn("cargoUnitID")?.getFilterValue() as string) ?? ""
             }
-            onChange={(event) =>
+            onChange={(event) => {
               table.getColumn("cargoUnitID")?.setFilterValue(event.target.value)
-            }
+              table.setPageIndex(0)
+            }}
             className="w-48 h-auto pl-8 pr-3 py-1.5 border border-gray-300 rounded-md shadow-none text-sm placeholder:text-gray-500 focus:outline-none focus:border-transparent focus-visible:outline-solid focus-visible:ring-2"
           />
         </div>

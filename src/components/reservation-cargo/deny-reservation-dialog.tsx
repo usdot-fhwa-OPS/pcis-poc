@@ -58,15 +58,15 @@ export function DenyReservationDialog({ reservation, onClose, onDone }: DenyRese
         </DialogHeader>
         {reservation && (
           <div className="px-4 grid gap-4 min-h-0 overflow-y-auto">
-            <div className="flex items-start gap-4">
+            <div className="flex items-center gap-4">
               <span className="inline-flex shrink-0 rounded-full p-3 bg-red-100">
                 <CircleX className="size-6 stroke-red-600" />
               </span>
-              <div>
-                <p className="text-base font-semibold mb-2">
+              <div className="text-xs leading-5 text-muted-foreground">
+                <p>
                   Deny reservation {reservation.confirmationCode} for {cargoUnitsLabel(reservation)}?
                 </p>
-                <p className="text-gray-600">
+                <p>
                   Requested for {formatReservationTime(reservation.startAt)}.{" "}
                   {reservation.unitProblems?.length
                     ? `${reservation.unitProblems.join(" ")} Choose a reason below for the Transportation Coordinator.`
@@ -105,9 +105,6 @@ export function DenyReservationDialog({ reservation, onClose, onDone }: DenyRese
                   <span className="text-right text-xs text-muted-foreground">{reason.length}/{MAX_REASON_LENGTH}</span>
                 </>
               )}
-              <p className="text-xs text-muted-foreground">
-                The Transportation Coordinator sees this reason next to the cargo, and so does anyone checking this reservation on the guest status page.
-              </p>
             </div>
           </div>
         )}

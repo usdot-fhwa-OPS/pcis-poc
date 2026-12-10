@@ -17,7 +17,7 @@ import {
   modifyReservation,
   ReservationForReview,
 } from "./reservation-manager-client";
-import { equipmentLabel, formatDuration, formatReservationTime, unitsCoverEquipment } from "./reservation-format";
+import { formatDuration, unitsCoverEquipment } from "./reservation-format";
 import { ReviewRequestSummary, UnitProblemsNote } from "./review-request-summary";
 
 const MAX_DURATION_MINS = 1440;
@@ -114,10 +114,8 @@ function ModifyForm({
   const equipmentChanged =
     equipmentComplete && (chosenTypes.length !== originalTypes.length || chosenTypes.some((t) => !originalTypes.includes(t)));
   const durationChanged = durationMins !== undefined && durationMins !== reservation.durationMins;
-  const changes: string[] = [];
-  if (timeChanged) changes.push(`Time: ${formatReservationTime(originalStart)} → ${formatReservationTime(startAt!)}`);
-  if (equipmentChanged) changes.push(`Equipment: ${equipmentLabel(reservation)} → ${chosenTypes.map(labelFor).join(", ")}`);
-  if (durationChanged) changes.push(`Duration: ${formatDuration(reservation.durationMins)} → ${formatDuration(durationMins!)}`);
+  // Save and Accept needs at least one change; to accept the request as it is, the TO uses Accept.
+  const changed = timeChanged || equipmentChanged || durationChanged;
 
   // Re-check gang and unit outages whenever the window (time or duration) changes.
   const windowStart = startAt?.toISOString();
@@ -152,7 +150,7 @@ function ModifyForm({
     Boolean(startAt) &&
     equipmentComplete &&
     durationValid &&
-    changes.length > 0 &&
+    changed &&
     unitsCoverEquipment(equipmentUnits, equipmentUnitIds, chosenTypes) &&
     gangIds.length > 0 &&
     unitsPicked &&
@@ -271,23 +269,6 @@ function ModifyForm({
 
         {described && <DescribedUnitPicker described={described} value={cargoUnitIDs} onChange={setCargoUnitIDs} />}
 
-        <div className="rounded-lg border bg-muted/40 p-3 text-xs leading-5">
-          {changes.length ? (
-            <>
-              <p className="font-semibold mb-1">Changes</p>
-              <ul className="list-disc pl-4">
-                {changes.map((c) => (
-                  <li key={c}>{c}</li>
-                ))}
-              </ul>
-              <p className="mt-2 text-muted-foreground">
-                Saving accepts the reservation with these changes. The Transportation Coordinator will see it was changed by the terminal.
-              </p>
-            </>
-          ) : (
-            <p className="text-muted-foreground">Change the time, equipment or duration. To accept the request as it is, use Accept instead.</p>
-          )}
-        </div>
       </div>
 
       <DialogFooter>
