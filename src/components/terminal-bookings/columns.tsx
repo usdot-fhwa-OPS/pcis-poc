@@ -6,7 +6,7 @@ import {TerminalOperatorDataTableMeta} from './data-table.tsx'
 import { TermOperatorCompletedBookings } from "../../routes/reservation.tsx"
 import { Badge } from "../ui/badge.tsx";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
-import { ReservationStatusBadge, RecordOutcomeCell } from "../reservations/reservation-status.tsx";
+import { ReservationStatusBadge } from "../reservations/reservation-status.tsx";
 import { OperatorOutcomeCell, VisitStatusCell } from "../reservation-cargo/visit-cells.tsx";
 
 
@@ -74,9 +74,7 @@ export const columns = (status: string): ColumnDef<any>[] => {
     {
       id: "recordOutcome",
       header: () => <div className="text-center">Record Outcome</div>,
-      cell: ({ row, table }) => (
-        <OperatorOutcomeCell unit={row.original} legacy={<RecordOutcomeCell row={row} table={table} />} />
-      ),
+      cell: ({ row }) => <OperatorOutcomeCell unit={row.original} />,
       enableSorting: false,
       enableColumnFilter: false,
     },

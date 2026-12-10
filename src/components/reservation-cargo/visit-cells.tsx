@@ -8,7 +8,8 @@ import { RecordOutcomeDialog } from "./record-outcome-dialog";
 import { VisitClosedNote, VisitStatusBadge } from "./visit-status";
 
 // Ongoing-table cells for one cargo unit row. A unit on a visit from the Reservations tables (I-6 to I-8) shows that
-// visit's status and actions; any other row (older data not yet moved over) keeps the old badge and actions.
+// visit's status and actions. A row with no visit there (e.g. still loading) shows the unit's own status badge and a
+// disabled pencil: the old cargo-unit-only outcome and modify dialogs were removed with the pre-Reservations data.
 
 type UnitRow = {
   cargoUnitID: string;
@@ -65,12 +66,20 @@ function PencilButton({ label, disabled, onClick }: { label: string; disabled?: 
   );
 }
 
-// TO: record the outcome or reschedule. `legacy` is the old Record Outcome cell, for rows with no visit here.
-export function OperatorOutcomeCell({ unit, legacy }: { unit: UnitRow; legacy: ReactNode }) {
+function NoVisitPencil({ label }: { label: string }) {
+  return (
+    <div className="text-center">
+      <PencilButton label={label} disabled />
+    </div>
+  );
+}
+
+// TO: record the outcome or reschedule. Disabled when the unit isn't on a visit here.
+export function OperatorOutcomeCell({ unit }: { unit: UnitRow }) {
   const ctx = useActiveReservations();
   const { active } = useUnitVisits(unit.cargoUnitID);
   const [open, setOpen] = useState(false);
-  if (!active) return <>{legacy}</>;
+  if (!active) return <NoVisitPencil label="No reservation to update" />;
   return (
     <div className="text-center">
       <PencilButton label={`Update reservation ${active.confirmationCode}`} onClick={() => setOpen(true)} />
@@ -87,8 +96,7 @@ export function OperatorOutcomeCell({ unit, legacy }: { unit: UnitRow; legacy: R
 }
 
 // TC: change or cancel their reservation. Disabled (not clickable) until a reservation has been made and confirmed.
-// `legacy` is the old modify dialog, for older Pending Pick Up rows that have no visit here.
-export function CoordinatorModifyCell({ unit, legacy }: { unit: UnitRow; legacy: ReactNode }) {
+export function CoordinatorModifyCell({ unit }: { unit: UnitRow }) {
   const ctx = useActiveReservations();
   const { active } = useUnitVisits(unit.cargoUnitID);
   const [open, setOpen] = useState(false);
@@ -107,11 +115,5 @@ export function CoordinatorModifyCell({ unit, legacy }: { unit: UnitRow; legacy:
       </div>
     );
   }
-  const legacyVisit = unit.reservationStatus === "Pending Pick Up" || unit.reservationStatus === "Late for Pick Up";
-  if (legacyVisit && ctx?.loaded) return <>{legacy}</>;
-  return (
-    <div className="text-center">
-      <PencilButton label="No reservation to change yet" disabled />
-    </div>
-  );
+  return <NoVisitPencil label="No reservation to change yet" />;
 }
