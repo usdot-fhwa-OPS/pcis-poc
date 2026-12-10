@@ -2,15 +2,17 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useAuthenticator } from '@aws-amplify/ui-react';
 import { fetchUserAttributes } from 'aws-amplify/auth';
 import { useEffect, useMemo, useState } from 'react';
-import { Skeleton } from '../components/ui/skeleton';
-import { Badge } from '../components/ui/badge';
-import { useAnalyticsData } from '../components/analytics/use-analytics-data';
-import { BcoAnalyticsDashboard } from '../components/analytics/bco-analytics-dashboard';
-import { TerminalAnalyticsDashboard } from '../components/analytics/terminal-analytics-dashboard';
-import { TransOpAnalyticsDashboard } from '../components/analytics/transop-analytics-dashboard';
-import type { BCOAnalyticsData, TerminalAnalyticsData, TransOpAnalyticsData } from '../components/analytics/analytics-types';
+import { Skeleton } from '../../components/ui/skeleton';
+import { Badge } from '../../components/ui/badge'
+import { useAnalyticsData } from '../../components/analytics/use-analytics-data';
+import { BcoAnalyticsDashboard } from '../../components/analytics/bco-analytics-dashboard';
+import { TerminalAnalyticsDashboard } from '../../components/analytics/terminal-analytics-dashboard';
+import { TransOpAnalyticsDashboard } from '../../components/analytics/transop-analytics-dashboard';
+import type { BCOAnalyticsData, TerminalAnalyticsData, TransOpAnalyticsData } from '../../components/analytics/analytics-types';
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/analytics')({
+export const Route = createFileRoute('/_authenticated/analytics')({
+  beforeLoad: requireRouteAccess('/analytics'),
   component: Analytics,
 })
 

@@ -2,37 +2,40 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useAuthenticator } from '@aws-amplify/ui-react';
 import { fetchAuthSession, fetchUserAttributes } from 'aws-amplify/auth';
 import { useEffect, useState } from 'react';
-import {TerminalBookingsTable,TerminalBookingsCompleted} from "../components/terminal-bookings/terminal-bookings-table.tsx"
-import { ReservationReviewQueue } from "../components/reservation-cargo/reservation-review-queue.tsx"
-import { ActiveReservationsProvider } from "../components/reservation-cargo/active-reservations-provider.tsx"
-import { ChangeRequestQueue } from "../components/reservation-cargo/change-request-queue.tsx"
-import {TransportationBookingsTableUpcoming,  TransportationBookingsTableCompleted,TransportationBookingsTableOngoing} from "../components/transportation_bookings/transportation-bookings-table.tsx"
-import {BcoBookingsTableUpcoming,  BcoBookingsTableCompleted,BcoBookingsTableOngoing} from "../components/bco_bookings/bco-bookings-table.tsx"
+import { ActiveReservationsProvider } from "../../components/reservation-cargo/active-reservations-provider.tsx"
+import { ChangeRequestQueue } from "../../components/reservation-cargo/change-request-queue.tsx"
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.tsx"
+import { TerminalBookingsTable, TerminalBookingsCompleted } from "../../components/terminal-bookings/terminal-bookings-table.tsx"
+import {TransportationBookingsTableUpcoming,  TransportationBookingsTableCompleted,TransportationBookingsTableOngoing} from "../../components/transportation_bookings/transportation-bookings-table.tsx"
+import {BcoBookingsTableUpcoming,  BcoBookingsTableCompleted,BcoBookingsTableOngoing} from "../../components/bco_bookings/bco-bookings-table.tsx"
+
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs.tsx"
 import { toast } from "sonner"
-import { useAnalyticsData } from '../components/analytics/use-analytics-data.tsx';
-import { BcoAnalyticsDashboard } from '../components/analytics/bco-analytics-dashboard.tsx';
-import { TerminalAnalyticsDashboard } from '../components/analytics/terminal-analytics-dashboard.tsx';
-import { TransOpAnalyticsDashboard } from '../components/analytics/transop-analytics-dashboard.tsx';
-import type { BCOAnalyticsData, TerminalAnalyticsData, TransOpAnalyticsData } from '../components/analytics/analytics-types.ts';
+import { useAnalyticsData } from '../../components/analytics/use-analytics-data.tsx';
+import { BcoAnalyticsDashboard } from '../../components/analytics/bco-analytics-dashboard.tsx';
+import { TerminalAnalyticsDashboard } from '../../components/analytics/terminal-analytics-dashboard.tsx';
+import { TransOpAnalyticsDashboard } from '../../components/analytics/transop-analytics-dashboard.tsx';
+import type { BCOAnalyticsData, TerminalAnalyticsData, TransOpAnalyticsData } from '../../components/analytics/analytics-types.tsx';
 
 //Three Imports needed for Amplify Data Queries and CRUD methods 
 import { SelectionSet } from 'aws-amplify/data';
-import type { Schema } from '../../amplify/data/resource';
-import { useAppDispatch, useAppSelector } from '../hooks.tsx';
-import { getTerminalCapacityList, populate } from '../components/terminal-capacity/terminal-capacity-state.tsx';
-import { getTerrminalCapacity, terminalCapacityList } from '../components/terminal-capacity/terminal-capacity-client.tsx';
-import { getCargoBookingsAmount, listBcoCompleted, listBcoOngoing, listBcoUpcoming, listTermOpCompleted, listTermOpModifiedRequestedCargoUnits, listTermOpOngoing, listTermOpOnGoingCargoUnits, listTransOpCompleted, listTransOpUpcoming,  saveCargoUnit } from '../components/cargo/cargo-units-client.tsx';
-import { onCargoCreate, onCargoUpdate } from '../components/real-time-call.tsx';
-import { berthRequestListForVesselAgent, berthConfigList as fetchBerthConfigs } from '../components/berth-requests/berth-request-client.tsx';
-import { populate as populateBerthRequests } from '../components/berth-requests/berth-request-state.tsx';
-import { populate as populateBerthConfig, getBerthConfigList } from '../components/berth-requests/berth-config-state.tsx';
-import { BerthRequestDomain } from '../components/berth-requests/berth-request-domain.tsx';
-import { VesselAgentBerthRequestsTable } from '../components/berth-requests/vessel-agent-table/berth-request-vessel-agent-table.tsx';
-import { BerthRequestComponent } from './berth-requests.tsx';
-import { deleteBerthRequest } from '../components/berth-requests/berth-request-client.tsx';
 
+import type { Schema } from '../../../amplify/data/resource.ts';
+import { useAppDispatch, useAppSelector } from '../../hooks.tsx';
+import { getTerminalCapacityList, populate } from '../../components/terminal-capacity/terminal-capacity-state.tsx';
+import { getTerrminalCapacity, terminalCapacityList } from '../../components/terminal-capacity/terminal-capacity-client.tsx';
+import { getCargoBookingsAmount, listBcoCompleted, listBcoOngoing, listBcoUpcoming, listTermOpCompleted, listTermOpModifiedRequestedCargoUnits, listTermOpOngoing, listTermOpOnGoingCargoUnits, listTransOpCompleted, listTransOpUpcoming,  saveCargoUnit } from '../../components/cargo/cargo-units-client.tsx';
+import { onCargoCreate, onCargoUpdate } from '../../components/real-time-call.tsx';
+import { berthRequestListForVesselAgent, berthConfigList as fetchBerthConfigs } from '../../components/berth-requests/berth-request-client.tsx';
+import { populate as populateBerthRequests } from '../../components/berth-requests/berth-request-state.tsx';
+import { populate as populateBerthConfig, getBerthConfigList } from '../../components/berth-requests/berth-config-state.tsx';
+import { BerthRequestDomain } from '../../components/berth-requests/berth-request-domain.tsx';
+import { VesselAgentBerthRequestsTable } from '../../components/berth-requests/vessel-agent-table/berth-request-vessel-agent-table.tsx';
+import { ReservationReviewQueue } from "../../components/reservation-cargo/reservation-review-queue.tsx"
+
+import { BerthRequestComponent } from './berth-requests.tsx';
+import { deleteBerthRequest } from '../../components/berth-requests/berth-request-client.tsx';
 
 
 //Define the selection of data that will be used for the table
@@ -40,7 +43,7 @@ const selectionSetTransOpUpcomingBookings = ['vesselID', 'cargoUnitID', 'origin'
 //Create a type based on your selectionSet that will be later used for the columns.tsx file of the able
 export type TransOpUpcomingBookings = SelectionSet<Schema['Container']['type'], typeof selectionSetTransOpUpcomingBookings>
 
-const selectionSetTransOpOngoingBookings = ['vesselID', 'cargoUnitID', 'origin', 'bcoName', 'bcoEmail', 'transopName', 'transopEmail', 'reservationDate', 'reservationTime', 'reservationStatus', 'twicEscortRequired', 'twicEscortRequired', 'flag', 'containerStatus'] as const; 
+const selectionSetTransOpOngoingBookings = ['vesselID', 'cargoUnitID', 'origin', 'bcoName', 'bcoEmail', 'transopName', 'transopEmail', 'reservationDate', 'reservationTime', 'reservationStatus', 'twicEscortRequired', 'twicEscortRequired', 'flag', 'containerStatus', 'holds'] as const; 
 export type TransOpOngoingBookings = SelectionSet<Schema['Container']['type'], typeof selectionSetTransOpOngoingBookings>
 
 const selectionSetTerminalOPUpcoming = ['vesselID', 'cargoUnitID', 'origin', 'bcoName', 'bcoEmail', 'transopName', 'transopEmail','reservationDate','reservationTime','reservationStatus', 'flag'] as const; 
@@ -116,7 +119,7 @@ interface UserAttributes {
   'custom:role'?: string;
 }
 
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute('/_authenticated/')({
   component: Index,
 })
 

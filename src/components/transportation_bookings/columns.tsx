@@ -3,12 +3,12 @@ import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
 import { useState } from "react";
 import { Flag, ShieldHalf } from "lucide-react";
-import { TransOpUpcomingBookings, TransOpOngoingBookings } from "../../routes/reservation.tsx";
+import { TransOpUpcomingBookings, TransOpOngoingBookings } from "../../routes/_authenticated/reservation.tsx";
 //Four Imports needed for Amplify Data Queries and CRUD methods
 
 import { TransOpDataTableMeta } from "./data-table.tsx";
 
-import { TransOperatorCompletedBookings } from "../../routes/reservation.tsx"
+import { TransOperatorCompletedBookings } from "../../routes/_authenticated/reservation.tsx"
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 import { ReservePickupDialog } from "../reservation-cargo/reserve-pickup-dialog.tsx";
 import { ReservationStatusBadge } from "../reservations/reservation-status.tsx"

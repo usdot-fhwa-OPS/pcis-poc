@@ -1,15 +1,17 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft, CheckCircle, XCircle } from 'lucide-react'
-import { HazardousCargoItem } from '../components/hazardous-cargo/hazardous-cargo-types'
-import { useAppSelector } from '../hooks'
-import { getHazardousCargoList } from '../components/hazardous-cargo/hazardous-cargo-state'
-import { UserContext } from '../AppContext'
+import { HazardousCargoItem } from '../../components/hazardous-cargo/hazardous-cargo-types'
+import { useAppSelector } from '../../hooks'
+import { getHazardousCargoList } from '../../components/hazardous-cargo/hazardous-cargo-state'
+import { UserContext } from '../../AppContext'
 import React, { useContext } from 'react'
-import { Checkbox } from '../components/ui/checkbox'
+import { Checkbox } from '../../components/ui/checkbox'
 import { CheckedState } from '@radix-ui/react-checkbox'
-import { completeDocumentCheck } from '../components/hazardous-cargo/hazardous-cargos-client'
+import { completeDocumentCheck } from '../../components/hazardous-cargo/hazardous-cargos-client'
+import { requireRouteAccess } from "../../lib/auth";
 
-export const Route = createFileRoute('/hazardous-cargo/$cargoUnitID')({
+export const Route = createFileRoute('/_authenticated/hazardous-cargo/$cargoUnitID')({
+  beforeLoad: requireRouteAccess('/hazardous-cargo/$cargoUnitID'),
   component: HazardousCargoDetailPage,
 })
 
