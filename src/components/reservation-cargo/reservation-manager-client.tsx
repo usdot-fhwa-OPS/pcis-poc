@@ -524,7 +524,7 @@ export const listEquipmentTypesForTerminal = async (terminalId: string): Promise
 
 // ---- I-6, I-7, I-8: a confirmed visit's life ----------------------------------------------------------------
 
-export type ActiveReservationStatus = "CONFIRMED" | "IN_PROGRESS" | "DENIED" | "CANCELLED" | "NO_SHOW"
+export type ActiveReservationStatus = "CONFIRMED" | "IN_PROGRESS" | "DENIED" | "CANCELLED" | "NO_SHOW" | "COMPLETED"
 
 export type ReservationChangeRequest = {
     changeRequestId: string,
@@ -569,6 +569,8 @@ export type ActiveReservation = {
     lastChangeDecision: { decision: "ACCEPT" | "DECLINE", note?: string, at: string } | null,
     // For DENIED, CANCELLED and NO_SHOW: the reason or note left with it.
     closedNote: { status: string, note: string | null, at: string, byRole: string | null } | null,
+    // For COMPLETED: when the TO marked it picked up.
+    completedAt?: string | null,
     updatedAt: string
 }
 

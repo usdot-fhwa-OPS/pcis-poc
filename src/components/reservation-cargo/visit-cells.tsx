@@ -59,29 +59,43 @@ export function CoordinatorStatusCell({ unit, reserve }: { unit: UnitRow; reserv
   return <VisitStatusCell unit={unit} />;
 }
 
+// The unit's visit for the Ongoing and Completed tables: the one it's on now, else the one it was picked up on.
+function useCurrentOrCompletedVisit(cargoUnitID: string) {
+  const { active, completed } = useUnitVisits(cargoUnitID);
+  return active ?? completed;
+}
+
 // Bill of Lading and Confirmation Code come from the unit's visit; "—" while there is none (or it's loading).
 export function VisitBillOfLadingCell({ cargoUnitID }: { cargoUnitID: string }) {
-  const { active } = useUnitVisits(cargoUnitID);
-  return <>{active?.billOfLading || "—"}</>;
+  return <>{useCurrentOrCompletedVisit(cargoUnitID)?.billOfLading || "—"}</>;
 }
 
 export function VisitConfirmationCodeCell({ cargoUnitID }: { cargoUnitID: string }) {
-  const { active } = useUnitVisits(cargoUnitID);
-  return <>{active?.confirmationCode || "—"}</>;
+  return <>{useCurrentOrCompletedVisit(cargoUnitID)?.confirmationCode || "—"}</>;
+}
+
+function DateOverTime({ value, date, time }: { value?: string | null; date?: string; time?: string }) {
+  const shownDate = value ? format(new Date(value), "EEE, M/d/yyyy") : date;
+  const shownTime = value ? format(new Date(value), "h:mm a") : time;
+  if (!shownDate) return <span className="text-gray-400 font-semibold">&mdash;</span>;
+  return (
+    <div className="whitespace-nowrap">
+      <p>{shownDate}</p>
+      {shownTime && <p className="text-xs text-gray-500">{shownTime}</p>}
+    </div>
+  );
 }
 
 // The visit's time, date over time. Falls back to the unit's own date and time fields.
 export function VisitRequestedTimeCell({ unit }: { unit: UnitRow }) {
-  const { active } = useUnitVisits(unit.cargoUnitID);
-  const date = active ? format(new Date(active.startAt), "EEE, M/d/yyyy") : unit.reservationDate;
-  const time = active ? format(new Date(active.startAt), "h:mm a") : unit.reservationTime;
-  if (!date) return <span className="text-gray-400 font-semibold">&mdash;</span>;
-  return (
-    <div className="whitespace-nowrap">
-      <p>{date}</p>
-      {time && <p className="text-xs text-gray-500">{time}</p>}
-    </div>
-  );
+  const visit = useCurrentOrCompletedVisit(unit.cargoUnitID);
+  return <DateOverTime value={visit?.startAt} date={unit.reservationDate} time={unit.reservationTime} />;
+}
+
+// When the visit was marked completed. Falls back to the unit's pickup date (no time).
+export function VisitPickedUpCell({ cargoUnitID, resPickupDate }: { cargoUnitID: string; resPickupDate?: string }) {
+  const { completed } = useUnitVisits(cargoUnitID);
+  return <DateOverTime value={completed?.completedAt} date={resPickupDate} />;
 }
 
 function PencilButton({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick?: () => void }) {

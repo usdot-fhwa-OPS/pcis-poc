@@ -4,9 +4,10 @@ import type { ActiveReservation, EquipmentUnitOption, GangOption } from "./reser
 // Who is looking at the Ongoing tables: it decides wording ("Requires Outcome" for the TO) and which actions show.
 export type Viewer = "TERMINAL_OPERATOR" | "TRANSPORTATION_COORDINATOR" | "CARGO_OWNER";
 
-// For one cargo unit: the visit it's on now (CONFIRMED or IN_PROGRESS), and the latest visit that ended without a
-// pickup (DENIED, CANCELLED, NO_SHOW) so its reason or note can be shown next to the unit.
-export type UnitVisits = { active?: ActiveReservation; closed?: ActiveReservation };
+// For one cargo unit: the visit it's on now (CONFIRMED or IN_PROGRESS), the latest visit that ended without a
+// pickup (DENIED, CANCELLED, NO_SHOW) so its reason or note can be shown next to the unit, and the visit it was
+// picked up on (COMPLETED, last 30 days) for the Completed tables.
+export type UnitVisits = { active?: ActiveReservation; closed?: ActiveReservation; completed?: ActiveReservation };
 
 export type ActiveReservationsValue = {
   viewer: Viewer;
@@ -31,6 +32,8 @@ export function indexByUnit(items: ActiveReservation[]) {
       const entry = byUnit.get(id) ?? {};
       if (ACTIVE.has(item.status)) {
         if (!entry.active || item.startAt < entry.active.startAt) entry.active = item;
+      } else if (item.status === "COMPLETED") {
+        if (!entry.completed || item.updatedAt > entry.completed.updatedAt) entry.completed = item;
       } else if (!entry.closed || item.updatedAt > entry.closed.updatedAt) {
         entry.closed = item;
       }

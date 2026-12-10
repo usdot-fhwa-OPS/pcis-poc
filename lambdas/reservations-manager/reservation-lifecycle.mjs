@@ -3,7 +3,8 @@
 // Routes (wired in index.mjs):
 //   GET  /listActiveReservations      the caller's visits: a TO's terminals, a TC's own requests, a BCO's cargo.
 //                                     CONFIRMED and IN_PROGRESS ones, plus visits closed in the last 30 days
-//                                     (DENIED, CANCELLED, NO_SHOW) so their notes can be shown.
+//                                     (DENIED, CANCELLED, NO_SHOW so their notes can be shown; COMPLETED for the
+//                                     Completed tables' Bill of Lading, Confirmation Code and pickup time).
 //   POST /recordReservationOutcome    TO: { reservationId, outcome, note?, startAt?, durationMins?, overtimeAccepted? }
 //                                     outcome COMPLETED | NO_SHOW | CANCELLED | CHANGE_REQUESTED (a reschedule the
 //                                     TO enters: auto-accepted, overtime when it's outside opening hours)
@@ -60,6 +61,8 @@ export const LEGACY_PICKED_UP_STATUS = "Picked Up";
 export const ACTIVE_STATUSES = ["CONFIRMED", "IN_PROGRESS"];
 export const OUTCOMES = ["COMPLETED", "NO_SHOW", "CANCELLED", "CHANGE_REQUESTED"];
 const CLOSED_WITH_NOTE = ["DENIED", "CANCELLED", "NO_SHOW"];
+// Closed visits the list returns (for the same 30 days).
+const RECENT_CLOSED = [...CLOSED_WITH_NOTE, "COMPLETED"];
 const RECENT_CLOSED_DAYS = 30;
 const MAX_NOTE_LENGTH = 500;
 const MAX_DURATION_MINS = 1440;
@@ -259,7 +262,7 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
       const names = { "#s": "status" };
       const values = { ":cutoff": new Date(nowMs - RECENT_CLOSED_DAYS * DAY_MS).toISOString() };
       ACTIVE_STATUSES.forEach((s, i) => (values[`:a${i}`] = s));
-      CLOSED_WITH_NOTE.forEach((s, i) => (values[`:c${i}`] = s));
+      RECENT_CLOSED.forEach((s, i) => (values[`:c${i}`] = s));
       let scope;
       if (user.role === TERMINAL_OPERATOR_ROLE) {
         if (user.terminalIds.length === 0) throw new HttpError(403, "Your account isn't linked to a terminal.");
@@ -274,7 +277,7 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
       }
       const filter =
         `${scope} AND (#s IN (${ACTIVE_STATUSES.map((_, i) => `:a${i}`).join(", ")}) OR ` +
-        `(#s IN (${CLOSED_WITH_NOTE.map((_, i) => `:c${i}`).join(", ")}) AND updatedAt >= :cutoff))`;
+        `(#s IN (${RECENT_CLOSED.map((_, i) => `:c${i}`).join(", ")}) AND updatedAt >= :cutoff))`;
 
       const reservations = [];
       let ExclusiveStartKey;
@@ -327,6 +330,7 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
             changeRequest,
             lastChangeDecision: r.lastChangeDecision ?? null,
             closedNote: closedNote(r),
+            completedAt: r.status === "COMPLETED" ? r.completedAt ?? r.outcomeAt ?? r.updatedAt : null,
             updatedAt: r.updatedAt,
           };
         })

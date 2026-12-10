@@ -1,18 +1,16 @@
 import { ColumnDef } from "@tanstack/react-table";
 import { Button } from "../ui/button.tsx";
 import { useState } from "react";
-import { Flag, ShieldHalf } from "lucide-react";
+import { Flag } from "lucide-react";
 import {TerminalOperatorDataTableMeta} from './data-table.tsx'
 
-import { TermOperatorCompletedBookings } from "../../routes/_authenticated/reservation.tsx"
-
-import { Badge } from "../ui/badge.tsx";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 import { ReservationStatusBadge } from "../reservations/reservation-status.tsx";
 import {
   OperatorOutcomeCell,
   VisitBillOfLadingCell,
   VisitConfirmationCodeCell,
+  VisitPickedUpCell,
   VisitRequestedTimeCell,
   VisitStatusCell,
 } from "../reservation-cargo/visit-cells.tsx";
@@ -179,99 +177,27 @@ export const columns = (status: string): ColumnDef<any>[] => {
   return baseColumns;
 };
 
-export const CompletedColumn = (): ColumnDef<any>[] => {
-  const baseColumns1: ColumnDef<TermOperatorCompletedBookings>[] = [
-    {
-      accessorKey: "vesselID",
-      header: "Vessel ID",
-    },
-    {
-      accessorKey: "cargoUnitID", 
-      header: "Cargo Unit ID",
-    },
-    {
-      accessorKey: "origin",
-      header: "Origin",
-    },
-    {
-      accessorKey: "bcoName",
-      header: "BCO",
-    },
-    {
-      accessorKey: "bcoEmail",
-      header: () => "BCO Email",
-    },
-    {
-      accessorKey: "transopName",
-      header: "Transportation Coordinator",
-    },
-    {
-      accessorKey: "transopEmail",
-      header: "Transportation Coordinator Email",
-    },
-    {
-      accessorKey: "reservationDate",
-      header: "Reservation Date",
-    },
-    {
-      accessorKey: "reservationTime",
-      header: "Reservation Time",
-    },
-    {
-      accessorKey: "resApprovalDate",
-      header: "Date Approved",
-    },
-    {
-      accessorKey: "resPickupDate",
-      header: "Date Picked Up",
-    },
-    {
-      accessorKey: "reservationStatus",
-      header: () => (
-        <div className="min-w-[112px] text-center">Reservation Status</div>
-      ),
-      cell: ({ row }) => (
+// TO Completed: like Ongoing, with when the unit was picked up in place of Record Outcome.
+type CompletedUnitRow = OngoingUnitRow & { resPickupDate?: string };
+
+export const CompletedColumn = (): ColumnDef<CompletedUnitRow>[] => [
+  ...(ongoingColumns().slice(0, 6) as ColumnDef<CompletedUnitRow>[]),
+  {
+    id: "datePickedUp",
+    header: "Date Picked Up",
+    cell: ({ row }) => <VisitPickedUpCell cargoUnitID={row.original.cargoUnitID} resPickupDate={row.original.resPickupDate} />,
+  },
+  {
+    accessorKey: "reservationStatus",
+    header: () => <div className="text-center">Status</div>,
+    cell: ({ row }) => (
+      <div className="text-center">
         <ReservationStatusBadge
           reservationDate={row.original.reservationDate}
           reservationTime={row.original.reservationTime}
           reservationStatus={row.original.reservationStatus}
         />
-      ),
-    },
-    {
-      accessorKey: "twicEscortRequired",
-      header: () => <div>
-          <abbr className="decoration-[1px] decoration-dotted underline-offset-4" title="Transportation Worker Identification Credential">TWIC</abbr>
-          <svg width="0" height="0">
-            <linearGradient id="shieldhalf-icon-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop stopColor="#ff6467" offset="50%" />
-              <stop stopColor="#ffffff" offset="50%" />
-            </linearGradient>
-          </svg>
-        </div>, // Includes svg gradient fill for ShieldHalf icon, left side fill is red-400
-      cell: ({ row }) => {
-        const required = row.original.twicEscortRequired; // Get TWIC value
-        
-        if (required === true) {
-          return (
-            <div className="min-w-[172px]">
-              <Badge 
-                className="border-green-100 rounded-full bg-green-50 text-green-600 hover:bg-green-50/80 gap-1"
-              >
-                <ShieldHalf fill="url(#shieldhalf-icon-gradient)" className="inline-block w-4 h-4 text-gray-600" />
-                TWIC Escort Completed
-              </Badge>
-            </div>
-          );
-        } else {
-          return (
-            <span className="text-gray-400 font-semibold">&mdash;</span>
-          )
-        }
-      },
-    }
-  ];
-
-  return baseColumns1;
-};
-
+      </div>
+    ),
+  },
+];

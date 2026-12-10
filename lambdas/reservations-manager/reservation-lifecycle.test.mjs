@@ -172,6 +172,21 @@ describe("listActiveReservations", () => {
     assert.equal((await routes.listActiveReservations(get())).body.items.length, 4);
   });
 
+  test("recently completed visits are listed with their pickup time; older ones aren't", async () => {
+    const { db, routes } = setup();
+    const done = { terminalId: "NHMT", requestingUserEmail: "tc@example.com", cargoOwnerEmails: ["bco@example.com"], durationMins: 60, status: "COMPLETED", billOfLading: "BL-9" };
+    db.put("Reservations", { ...done, reservationId: "R6", confirmationCode: "PCIS-AAAA-0006", startAt: "2026-11-17T14:00:00.000Z", endAt: "2026-11-17T15:00:00.000Z", completedAt: "2026-11-17T14:40:00.000Z", updatedAt: "2026-11-17T14:40:00.000Z" });
+    db.put("Reservations", { ...done, reservationId: "R7", confirmationCode: "PCIS-AAAA-0007", startAt: "2026-09-01T14:00:00.000Z", endAt: "2026-09-01T15:00:00.000Z", completedAt: "2026-09-01T14:40:00.000Z", updatedAt: "2026-09-01T14:40:00.000Z" });
+    const items = (await routes.listActiveReservations(get())).body.items;
+    const r6 = items.find((i) => i.reservationId === "R6");
+    assert.equal(r6.completedAt, "2026-11-17T14:40:00.000Z");
+    assert.equal(r6.billOfLading, "BL-9");
+    assert.equal(r6.closedNote, null);
+    assert.equal(r6.requiresOutcome, false);
+    assert.equal(items.find((i) => i.reservationId === "R7"), undefined, "completed over 30 days ago");
+    assert.equal(items.find((i) => i.reservationId === "R1").completedAt, null);
+  });
+
   test("a waiting change is answered before an outcome is asked for", async () => {
     const { db, routes } = setup();
     res(db, "R2").changeRequest = { startAt: "2026-11-18T19:00:00.000Z" };
