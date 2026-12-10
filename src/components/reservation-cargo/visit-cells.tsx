@@ -1,5 +1,6 @@
 import { ReactNode, useState } from "react";
 import { Pencil } from "lucide-react";
+import { format } from "date-fns";
 import { Button } from "../ui/button";
 import { ReservationStatusBadge } from "../reservations/reservation-status";
 import { useActiveReservations, useUnitVisits } from "./active-reservations-context";
@@ -56,6 +57,31 @@ export function CoordinatorStatusCell({ unit, reserve }: { unit: UnitRow; reserv
     );
   }
   return <VisitStatusCell unit={unit} />;
+}
+
+// Bill of Lading and Confirmation Code come from the unit's visit; "—" while there is none (or it's loading).
+export function VisitBillOfLadingCell({ cargoUnitID }: { cargoUnitID: string }) {
+  const { active } = useUnitVisits(cargoUnitID);
+  return <>{active?.billOfLading || "—"}</>;
+}
+
+export function VisitConfirmationCodeCell({ cargoUnitID }: { cargoUnitID: string }) {
+  const { active } = useUnitVisits(cargoUnitID);
+  return <>{active?.confirmationCode || "—"}</>;
+}
+
+// The visit's time, date over time. Falls back to the unit's own date and time fields.
+export function VisitRequestedTimeCell({ unit }: { unit: UnitRow }) {
+  const { active } = useUnitVisits(unit.cargoUnitID);
+  const date = active ? format(new Date(active.startAt), "EEE, M/d/yyyy") : unit.reservationDate;
+  const time = active ? format(new Date(active.startAt), "h:mm a") : unit.reservationTime;
+  if (!date) return <span className="text-gray-400 font-semibold">&mdash;</span>;
+  return (
+    <div className="whitespace-nowrap">
+      <p>{date}</p>
+      {time && <p className="text-xs text-gray-500">{time}</p>}
+    </div>
+  );
 }
 
 function PencilButton({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick?: () => void }) {
