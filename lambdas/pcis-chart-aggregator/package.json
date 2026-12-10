@@ -5,6 +5,8 @@
   "type": "module",
   "main": "index.mjs",
   "dependencies": {
+    "aws-jwt-verify": "^5.1.0",
+    "uuid": "^14.0.3",
     "@aws-sdk/client-dynamodb": "^3.705.0",
     "@aws-sdk/lib-dynamodb": "^3.705.0"
   },

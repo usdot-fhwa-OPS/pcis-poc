@@ -5,42 +5,62 @@ import type { AnalyticsResponse, TerminalCapacityRecord } from './analytics-type
 import { unwrapDynamoValue, parseDateInput } from './analytics-utils';
 
 const API_ENDPOINT = 'https://44ymq6eqfa.execute-api.us-east-1.amazonaws.com/metrics';
-const TERMINAL_CAPACITY_API_ENDPOINT = 'https://xlj2x9eurh.execute-api.us-east-1.amazonaws.com/dev/terminalCapacityList';
+const TERMINAL_CAPACITY_API_ENDPOINT =
+  'https://xlj2x9eurh.execute-api.us-east-1.amazonaws.com/dev/terminalCapacityList';
 
-const ANALYTICS_ENABLED_ROLES = new Set([
-  'Beneficiary Cargo Owner',
-  'Terminal Operator',
-  'Trucking Operator',
-  'Rail Operator',
-  'Third Party Logistics Provider',
-]);
+export interface MetricsFilters {
+  terminalId?: string;
+  from?: string;
+  to?: string;
+  direction?: 'IMPORT' | 'EXPORT' | '';
+  equipment?: string;
+  bucket?: 'day' | 'week';
+}
 
-export function useAnalyticsData(role: string) {
+export function useAnalyticsData(role: string, filters: MetricsFilters = {}) {
   const { user } = useAuthenticator();
   const [analyticsData, setAnalyticsData] = useState<AnalyticsResponse | null>(null);
   const [terminalCapacityRecords, setTerminalCapacityRecords] = useState<TerminalCapacityRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function fetchAnalytics() {
-      if (!user || !ANALYTICS_ENABLED_ROLES.has(role)) return;
+  const { terminalId, from, to, direction, equipment, bucket = 'day' } = filters;
 
+  useEffect(() => {
+    if (!user || role !== 'Terminal Operator') {
+      setAnalyticsData(null);
+      setTerminalCapacityRecords([]);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function fetchAnalytics() {
       try {
         setLoading(true);
         setError(null);
 
         const session = await fetchAuthSession();
         const idToken = session.tokens?.idToken?.toString();
-
         if (!idToken) {
           throw new Error('No authentication token available');
         }
 
-        const response = await fetch(API_ENDPOINT, {
+        const params = new URLSearchParams();
+        if (terminalId) params.set('terminalId', terminalId);
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+        if (direction) params.set('direction', direction);
+        if (equipment) params.set('equipment', equipment);
+        if (bucket) params.set('bucket', bucket);
+
+        const url = params.toString() ? `${API_ENDPOINT}?${params.toString()}` : API_ENDPOINT;
+
+        const response = await fetch(url, {
           method: 'GET',
+          signal: controller.signal,
           headers: {
-            'Authorization': `Bearer ${idToken}`,
+            Authorization: `Bearer ${idToken}`,
             'Content-Type': 'application/json',
           },
         });
@@ -51,65 +71,61 @@ export function useAnalyticsData(role: string) {
         }
 
         const data: AnalyticsResponse = await response.json();
-
         if (!data.ok) {
           throw new Error(data.message || 'Failed to fetch analytics');
         }
 
         setAnalyticsData(data);
 
-        const roleLower = (data.role || role || '').toLowerCase();
-        if (roleLower.includes('terminal')) {
-          const accessToken = session.tokens?.accessToken?.toString();
-          if (accessToken) {
-            const capacityResponse = await fetch(TERMINAL_CAPACITY_API_ENDPOINT, {
-              method: 'GET',
-              headers: {
-                'Authorization': `Bearer ${accessToken}`,
-                'Content-Type': 'application/json',
-              },
-            });
+        // Existing terminal capacity fetch (keep if capacity widgets are still displayed)
+        const accessToken = session.tokens?.accessToken?.toString();
+        if (accessToken) {
+          const capacityResponse = await fetch(TERMINAL_CAPACITY_API_ENDPOINT, {
+            method: 'GET',
+            signal: controller.signal,
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+          });
 
-            if (capacityResponse.ok) {
-              const capacityItems = await capacityResponse.json();
-              const normalized = Array.isArray(capacityItems)
-                ? capacityItems
-                    .map((item): TerminalCapacityRecord | null => {
-                      const unwrapped = unwrapDynamoValue(item) as Record<string, unknown>;
-                      const startDate = parseDateInput(unwrapped.startDate);
-                      const updatedAt = parseDateInput(unwrapped.updatedAt || unwrapped.createdAt);
-                      const repeatConfigRaw = unwrapDynamoValue(unwrapped.repeatConfig);
-                      const repeatConfig = repeatConfigRaw && typeof repeatConfigRaw === 'object'
+          if (capacityResponse.ok) {
+            const capacityItems = await capacityResponse.json();
+            const normalized = Array.isArray(capacityItems)
+              ? capacityItems
+                  .map((item): TerminalCapacityRecord | null => {
+                    const unwrapped = unwrapDynamoValue(item) as Record<string, unknown>;
+                    const startDate = parseDateInput(unwrapped.startDate);
+                    const updatedAt = parseDateInput(unwrapped.updatedAt || unwrapped.createdAt);
+                    const repeatConfigRaw = unwrapDynamoValue(unwrapped.repeatConfig);
+                    const repeatConfig =
+                      repeatConfigRaw && typeof repeatConfigRaw === 'object'
                         ? (repeatConfigRaw as Record<string, unknown>)
                         : {};
 
-                      if (!startDate || !updatedAt) return null;
+                    if (!startDate || !updatedAt) return null;
 
-                      return {
-                        capacity: Number(unwrapped.capacity || 0),
-                        capacityType: String(unwrapped.capacityType || ''),
-                        isActive: Boolean(unwrapped.isActive ?? true),
-                        startDate,
-                        endDate: parseDateInput(unwrapped.endDate),
-                        repeat: String(unwrapped.repeat || 'Never'),
-                        repeatConfig,
-                        updatedAt,
-                      };
-                    })
-                    .filter((item): item is TerminalCapacityRecord => item !== null)
-                : [];
+                    return {
+                      capacity: Number(unwrapped.capacity || 0),
+                      capacityType: String(unwrapped.capacityType || ''),
+                      isActive: Boolean(unwrapped.isActive ?? true),
+                      startDate,
+                      endDate: parseDateInput(unwrapped.endDate),
+                      repeat: String(unwrapped.repeat || 'Never'),
+                      repeatConfig,
+                      updatedAt,
+                    };
+                  })
+                  .filter((item): item is TerminalCapacityRecord => item !== null)
+              : [];
 
-              setTerminalCapacityRecords(normalized);
-            } else {
-              setTerminalCapacityRecords([]);
-            }
+            setTerminalCapacityRecords(normalized);
           } else {
             setTerminalCapacityRecords([]);
           }
-        } else {
-          setTerminalCapacityRecords([]);
         }
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         const errorMessage = err instanceof Error ? err.message : 'Failed to fetch analytics data';
         setError(errorMessage);
         console.error('Analytics fetch error:', err);
@@ -119,7 +135,8 @@ export function useAnalyticsData(role: string) {
     }
 
     fetchAnalytics();
-  }, [user, role]);
+    return () => controller.abort();
+  }, [user, role, terminalId, from, to, direction, equipment, bucket]);
 
   return { analyticsData, terminalCapacityRecords, loading, error };
 }
