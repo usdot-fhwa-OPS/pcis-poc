@@ -77,6 +77,21 @@ describe("GET /listAvailableOperators", () => {
     assert.equal(res.statusCode, 403);
   });
 
+  test("identifies the caller from the bearer token behind a Lambda authorizer", async () => {
+    const payload = Buffer.from(JSON.stringify({ sub: "abc", username: "tpl" })).toString("base64url");
+    const res = await handler({
+      httpMethod: "GET",
+      headers: { Authorization: `Bearer header.${payload}.signature` },
+      requestContext: {
+        resourcePath: "/listAvailableOperators",
+        authorizer: { principalId: "PCIS::User::\"abc\"", actionId: "get /listAvailableOperators" },
+      },
+    });
+    assert.equal(res.statusCode, 200);
+    const names = JSON.parse(res.body).users.map((u) => u.Username).sort();
+    assert.deepEqual(names, ["rail1", "truck1", "truck2"]);
+  });
+
   test("returns 401 when no caller identity is present", async () => {
     const res = await handler({
       httpMethod: "GET",

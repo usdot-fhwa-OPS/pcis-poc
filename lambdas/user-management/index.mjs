@@ -278,12 +278,30 @@ function parseBody(event) {
 }
 
 
+function getBearerToken(event) {
+  const header = event?.headers?.Authorization || event?.headers?.authorization;
+  if (!header) return null;
+  return header.replace(/^Bearer\s+/i, "").trim() || null;
+}
+
+function decodeJwtPayload(token) {
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf-8"));
+  } catch {
+    return null;
+  }
+}
+
+// Cognito authorizers pass claims through
+// Lambda authorizers do not -> fall back to the token it already verified
 function getClaims(event) {
-  return (
+  const authorizerClaims =
     event?.requestContext?.authorizer?.claims ||
-    event?.requestContext?.authorizer?.jwt?.claims ||
-    null
-  );
+    event?.requestContext?.authorizer?.jwt?.claims;
+  if (authorizerClaims) return authorizerClaims;
+
+  const token = getBearerToken(event);
+  return token ? decodeJwtPayload(token) : null;
 }
 
 function getRole(event) {
