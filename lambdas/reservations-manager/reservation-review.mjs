@@ -863,5 +863,28 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     });
   }
 
-  return { listReservationRequests, acceptReservation, modifyReservation, denyReservation, listGangAvailability };
+  // For the lifecycle routes (I-7): a TO accepting a TC's new time assigns gangs and equipment units for that time,
+  // checked the same way as on Accept.
+  async function terminalResources(terminalId) {
+    const [labels, gangs, equipmentUnits] = await Promise.all([equipmentLabels(terminalId), loadGangs(terminalId), loadEquipmentUnits(terminalId)]);
+    return { labels, gangs, equipmentUnits };
+  }
+
+  async function resolveVisitResources({ body, terminalId, startAt, endAt, equipmentTypes }) {
+    const [offline, labels] = await Promise.all([offlineResources(terminalId, startAt, endAt), equipmentLabels(terminalId)]);
+    const gangs = await resolveGangs(body, terminalId, offline.gangs);
+    const equipmentUnits = await resolveEquipmentUnits(body, terminalId, equipmentTypes, offline.equipmentUnits, labels);
+    return { gangs, equipmentUnits };
+  }
+
+  return {
+    listReservationRequests,
+    acceptReservation,
+    modifyReservation,
+    denyReservation,
+    listGangAvailability,
+    terminalResources,
+    offlineResources,
+    resolveVisitResources,
+  };
 }

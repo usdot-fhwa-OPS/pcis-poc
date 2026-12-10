@@ -8,7 +8,10 @@
 //                                     outcome COMPLETED | NO_SHOW | CANCELLED | CHANGE_REQUESTED (a reschedule the
 //                                     TO enters: auto-accepted, overtime when it's outside opening hours)
 //   POST /requestReservationChange    TC: { reservationId, startAt, overtimeAccepted?, note? }  waits for the TO
-//   POST /reviewReservationChange     TO: { reservationId, decision: ACCEPT | DECLINE, note? }
+//   POST /reviewReservationChange     TO: { reservationId, decision: ACCEPT | DECLINE, note?, reasonCode?,
+//                                     gangIds?, equipmentUnitIds? }  On ACCEPT the TO may assign other gangs and
+//                                     equipment units for the new time (checked as on Accept); without them the
+//                                     visit keeps the ones it has. reasonCode: the Decline dialog's reason (KPIs).
 //   POST /cancelReservation           TC: { reservationId, note? }  immediate
 // Scheduled (EventBridge, every minute): startDueReservations() moves CONFIRMED visits to IN_PROGRESS at startAt.
 //
@@ -42,7 +45,14 @@ import {
   RESERVATION_EVENTS_TABLE,
   RESERVATION_MOVES_TABLE,
 } from "./reservation-request.mjs";
-import { isDescribedMove, releaseUnitUpdate, LEGACY_CONFIRMED_STATUS, TERMINAL_OPERATOR_ROLE } from "./reservation-review.mjs";
+import {
+  createReservationReviewRoutes,
+  isDescribedMove,
+  releaseUnitUpdate,
+  visitEquipmentTypes,
+  LEGACY_CONFIRMED_STATUS,
+  TERMINAL_OPERATOR_ROLE,
+} from "./reservation-review.mjs";
 import { isOutsideHours, windowProblem } from "./terminal-schedule.mjs";
 
 const RESERVATION_MOVES_GSI = process.env.RESERVATION_MOVES_GSI || "GSI_reservationId";
@@ -57,6 +67,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const ROLE_TO = "TERMINAL_OPERATOR";
 const ROLE_TC = "TRANSPORTATION_COORDINATOR";
+const REASON_CODE = /^[A-Z0-9_]{1,40}$/;
 
 function parseBody(event) {
   try {
@@ -99,6 +110,9 @@ function closedNote(r) {
 }
 
 export function createReservationLifecycleRoutes({ db, response, verify, now = () => new Date() }) {
+  // Gang and equipment unit lists and checks, shared with the review routes.
+  const resources = createReservationReviewRoutes({ db, response, verify, now });
+
   async function run(fn) {
     try {
       const { statusCode, body } = await fn();
@@ -272,10 +286,25 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
         ExclusiveStartKey = page.LastEvaluatedKey;
       } while (ExclusiveStartKey);
 
+      // Equipment labels for every terminal on the list; a TO also gets each terminal's gangs and equipment units,
+      // to assign when accepting a change.
+      const isOperator = user.role === TERMINAL_OPERATOR_ROLE;
+      const terminalIds = [...new Set([...reservations.map((r) => r.terminalId), ...(isOperator ? user.terminalIds : [])])];
+      const byTerminal = Object.fromEntries(
+        await Promise.all(terminalIds.map(async (t) => [t, await resources.terminalResources(t)]))
+      );
+
       const items = await Promise.all(
         reservations.map(async (r) => {
           const moves = await loadMoves(r.reservationId);
           const active = ACTIVE_STATUSES.includes(r.status);
+          const labels = byTerminal[r.terminalId]?.labels ?? {};
+          let changeRequest = r.changeRequest ?? null;
+          if (changeRequest?.startAt && changeRequest.endAt && isOperator && active) {
+            // What's offline at the new time, so the Accept dialog can grey it out.
+            const offline = await resources.offlineResources(r.terminalId, changeRequest.startAt, changeRequest.endAt);
+            changeRequest = { ...changeRequest, offlineGangs: offline.gangs, offlineEquipmentUnits: offline.equipmentUnits };
+          }
           return {
             reservationId: r.reservationId,
             confirmationCode: r.confirmationCode,
@@ -288,10 +317,14 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
             modifiedByTerminal: Boolean(r.modifiedByTerminal),
             requestingUserEmail: r.requestingUserEmail,
             requestingUserName: r.requestingUserName ?? null,
+            billOfLading: r.billOfLading || [...new Set(moves.map((m) => m.billOfLading).filter(Boolean))].join(", ") || null,
             cargoUnitIDs: moves.filter((m) => !isDescribedMove(m)).map((m) => m.cargoUnitID),
+            equipment: visitEquipmentTypes(r, moves).map((equipmentType) => ({ equipmentType, label: labels[equipmentType] || equipmentType })),
+            gangs: r.gangs ?? [],
+            equipmentUnits: r.equipmentUnits ?? [],
             // Over and not yet resolved: the TO records what happened. A waiting change is answered first.
             requiresOutcome: active && !r.changeRequest && Date.parse(r.endAt) <= nowMs,
-            changeRequest: r.changeRequest ?? null,
+            changeRequest,
             lastChangeDecision: r.lastChangeDecision ?? null,
             closedNote: closedNote(r),
             updatedAt: r.updatedAt,
@@ -299,7 +332,12 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
         })
       );
       items.sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
-      return { statusCode: 200, body: { items, count: items.length } };
+      const body = { items, count: items.length };
+      if (isOperator) {
+        body.gangs = Object.fromEntries(user.terminalIds.map((t) => [t, byTerminal[t].gangs]));
+        body.equipmentUnits = Object.fromEntries(user.terminalIds.map((t) => [t, byTerminal[t].equipmentUnits]));
+      }
+      return { statusCode: 200, body };
     });
   }
 
@@ -624,10 +662,14 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
       const decision = String(body.decision || "").toUpperCase();
       if (!["ACCEPT", "DECLINE"].includes(decision)) throw new HttpError(400, "The decision must be ACCEPT or DECLINE.");
       const note = cleanNote(body.note);
+      const reasonCode = body.reasonCode ? String(body.reasonCode) : undefined;
+      if (reasonCode && !REASON_CODE.test(reasonCode)) throw new HttpError(400, "That reason code isn't valid.");
       const nowMs = now().getTime();
       const nowIso = new Date(nowMs).toISOString();
       const actor = { email: user.email, role: ROLE_TO };
-      const lastChangeDecision = { decision, ...(note ? { note } : {}), at: nowIso, by: user.email, requested: change };
+      // Stored without the offline lists listActiveReservations adds.
+      const requested = { ...change };
+      const lastChangeDecision = { decision, ...(note ? { note } : {}), ...(reasonCode ? { reasonCode } : {}), at: nowIso, by: user.email, requested };
       const condition = "#s = :current AND changeRequestId = :cid";
 
       if (decision === "DECLINE") {
@@ -649,6 +691,7 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
                 changeRequestId: change.changeRequestId,
                 requested: { startAt: change.startAt, endAt: change.endAt, overtimeAccepted: Boolean(change.overtimeAccepted) },
                 ...(note ? { note } : {}),
+                ...(reasonCode ? { reasonCode } : {}),
               })
             ),
           ],
@@ -663,28 +706,46 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
       const { timeZone } = await loadTerminalHours(db, reservation.terminalId);
       const moves = await loadMoves(reservation.reservationId);
       const units = await linkedUnits(reservation, moves);
+      // A different time can need different gangs and equipment units. Without them the visit keeps its own.
+      const reassign = body.gangIds !== undefined || body.equipmentUnitIds !== undefined;
+      const assigned = reassign
+        ? await resources.resolveVisitResources({
+            body: { gangIds: body.gangIds ?? [], equipmentUnitIds: body.equipmentUnitIds ?? [] },
+            terminalId: reservation.terminalId,
+            startAt: change.startAt,
+            endAt: change.endAt,
+            equipmentTypes: visitEquipmentTypes(reservation, moves),
+          })
+        : null;
+      const acceptValues = {
+        ":confirmed": "CONFIRMED",
+        ":start": change.startAt,
+        ":end": change.endAt,
+        ":dur": Number(change.durationMins),
+        ":ot": Boolean(change.overtimeAccepted),
+        ":d": lastChangeDecision,
+        ":now": nowIso,
+        ":current": reservation.status,
+        ":cid": change.changeRequestId,
+      };
+      let acceptSet =
+        "#s = :confirmed, startAt = :start, endAt = :end, durationMins = :dur, overtimeAccepted = :ot, " +
+        "lastChangeDecision = :d, updatedAt = :now";
+      if (assigned) {
+        acceptSet += ", gangs = :gangs, equipmentUnits = :units";
+        acceptValues[":gangs"] = assigned.gangs;
+        acceptValues[":units"] = assigned.equipmentUnits;
+      }
       await transact(
         [
           {
             Update: {
               TableName: RESERVATIONS_TABLE,
               Key: { reservationId: reservation.reservationId },
-              UpdateExpression:
-                "SET #s = :confirmed, startAt = :start, endAt = :end, durationMins = :dur, overtimeAccepted = :ot, " +
-                "lastChangeDecision = :d, updatedAt = :now REMOVE changeRequest, changeRequestId",
+              UpdateExpression: `SET ${acceptSet} REMOVE changeRequest, changeRequestId`,
               ConditionExpression: condition,
               ExpressionAttributeNames: { "#s": "status" },
-              ExpressionAttributeValues: {
-                ":confirmed": "CONFIRMED",
-                ":start": change.startAt,
-                ":end": change.endAt,
-                ":dur": Number(change.durationMins),
-                ":ot": Boolean(change.overtimeAccepted),
-                ":d": lastChangeDecision,
-                ":now": nowIso,
-                ":current": reservation.status,
-                ":cid": change.changeRequestId,
-              },
+              ExpressionAttributeValues: acceptValues,
             },
           },
           ...moveUpdates(moves, reservation.reservationId, "CONFIRMED", nowIso),
@@ -696,6 +757,14 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
               before: { startAt: reservation.startAt, endAt: reservation.endAt },
               after: { startAt: change.startAt, endAt: change.endAt, durationMins: Number(change.durationMins) },
               overtimeAccepted: Boolean(change.overtimeAccepted),
+              ...(assigned
+                ? {
+                    gangs: assigned.gangs,
+                    equipmentUnits: assigned.equipmentUnits,
+                    previousGangs: reservation.gangs ?? [],
+                    previousEquipmentUnits: reservation.equipmentUnits ?? [],
+                  }
+                : {}),
               ...(note ? { note } : {}),
             })
           ),

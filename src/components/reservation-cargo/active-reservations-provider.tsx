@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { listActiveReservations, ActiveReservation } from "./reservation-manager-client";
+import { listActiveReservations, ActiveReservation, EquipmentUnitOption, GangOption } from "./reservation-manager-client";
 import { ActiveReservationsContext, indexByUnit, Viewer } from "./active-reservations-context";
 
 type ActiveReservationsProviderProps = {
@@ -18,11 +18,16 @@ const POLL_MS = 60_000;
 // "In Progress" and "Requires Outcome" appear without a page refresh. If the call fails the rows act as before.
 export function ActiveReservationsProvider({ viewer, children, onChanged, refreshKey }: ActiveReservationsProviderProps) {
   const [items, setItems] = useState<ActiveReservation[]>([]);
+  const [gangs, setGangs] = useState<Record<string, GangOption[]>>({});
+  const [equipmentUnits, setEquipmentUnits] = useState<Record<string, EquipmentUnitOption[]>>({});
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setItems(await listActiveReservations());
+      const result = await listActiveReservations();
+      setItems(result.items);
+      setGangs(result.gangs);
+      setEquipmentUnits(result.equipmentUnits);
       setLoaded(true);
     } catch (error) {
       console.error("Couldn't load reservations", error);
@@ -39,6 +44,9 @@ export function ActiveReservationsProvider({ viewer, children, onChanged, refres
     await Promise.all([load(), onChanged?.()]);
   }, [load, onChanged]);
 
-  const value = useMemo(() => ({ viewer, items, byUnit: indexByUnit(items), loaded, refresh }), [viewer, items, loaded, refresh]);
+  const value = useMemo(
+    () => ({ viewer, items, byUnit: indexByUnit(items), gangs, equipmentUnits, loaded, refresh }),
+    [viewer, items, gangs, equipmentUnits, loaded, refresh]
+  );
   return <ActiveReservationsContext.Provider value={value}>{children}</ActiveReservationsContext.Provider>;
 }

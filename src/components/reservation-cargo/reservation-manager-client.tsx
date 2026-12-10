@@ -535,8 +535,14 @@ export type ReservationChangeRequest = {
     note?: string,
     requestedAt: string,
     requestedBy: string,
-    requestedByName?: string
+    requestedByName?: string,
+    // For the TO: gangs and equipment units with an outage during the new time (gangId/unitId -> reason and time).
+    offlineGangs?: Record<string, string>,
+    offlineEquipmentUnits?: Record<string, string>
 }
+
+export type AssignedGang = { gangId: string, name: string }
+export type AssignedEquipmentUnit = { unitId: string, name: string, equipmentType: string }
 
 export type ActiveReservation = {
     reservationId: string,
@@ -550,7 +556,12 @@ export type ActiveReservation = {
     modifiedByTerminal: boolean,
     requestingUserEmail: string,
     requestingUserName: string | null,
+    billOfLading: string | null,
     cargoUnitIDs: string[],
+    equipment: VisitEquipment[],
+    // What the TO assigned when confirming (or when accepting a change).
+    gangs: AssignedGang[],
+    equipmentUnits: AssignedEquipmentUnit[],
     // The slot is over and nothing has been recorded: the TO marks what happened.
     requiresOutcome: boolean,
     // A TC's reschedule or overtime waiting for the TO. The original booking stands meanwhile.
@@ -561,10 +572,22 @@ export type ActiveReservation = {
     updatedAt: string
 }
 
+export type ActiveReservationsResult = {
+    items: ActiveReservation[],
+    // TO only: active gangs and equipment units per terminal, to assign when accepting a change. Empty for others.
+    gangs: Record<string, GangOption[]>,
+    equipmentUnits: Record<string, EquipmentUnitOption[]>
+}
+
 // The caller's visits: a TO's terminals, a TC's own, a BCO's cargo. Active ones plus those closed in the last 30 days.
-export const listActiveReservations = async (): Promise<ActiveReservation[]> => {
+export const listActiveReservations = async (): Promise<ActiveReservationsResult> => {
     const response = await fetch(`${RESERVATIONS_API}/listActiveReservations`, { method: 'GET', headers: await idTokenHeaders() });
-    return (await readJsonOrThrow(response)).items as ActiveReservation[];
+    const body = await readJsonOrThrow(response);
+    return {
+        items: body.items as ActiveReservation[],
+        gangs: (body.gangs || {}) as Record<string, GangOption[]>,
+        equipmentUnits: (body.equipmentUnits || {}) as Record<string, EquipmentUnitOption[]>
+    };
 }
 
 export type ReservationOutcome = "COMPLETED" | "NO_SHOW" | "CANCELLED" | "CHANGE_REQUESTED"
@@ -592,8 +615,16 @@ export const requestReservationChange = async (request: { reservationId: string,
     return readJsonOrThrow(response);
 }
 
-// TO: answer a TC's change.
-export const reviewReservationChange = async (request: { reservationId: string, decision: "ACCEPT" | "DECLINE", note?: string }) => {
+// TO: answer a TC's change. Accept assigns the gangs and equipment units for the new time; Decline gives a reason
+// (reasonCode from the list, OTHER for free text; note is the text the TC sees).
+export const reviewReservationChange = async (request: {
+    reservationId: string,
+    decision: "ACCEPT" | "DECLINE",
+    note?: string,
+    reasonCode?: string,
+    gangIds?: string[],
+    equipmentUnitIds?: string[]
+}) => {
     const response = await fetch(`${RESERVATIONS_API}/reviewReservationChange`, {
         method: 'POST', headers: await idTokenHeaders(), body: JSON.stringify(request)
     });

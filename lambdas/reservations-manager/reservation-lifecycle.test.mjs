@@ -376,6 +376,81 @@ describe("reviewReservationChange (TO)", () => {
     assert.equal((await routes.reviewReservationChange(post({ reservationId: "R1", decision: "ACCEPT" }))).statusCode, 409, "nothing left to review");
   });
 
+  // R1 is a forklift visit with GANG A and Forklift 1. The TC asks for Fri 11/20 13:00-14:00 New York.
+  function withResources(db) {
+    const put = (sk, record) => db.put("TerminalResources", { terminalId: "NHMT", sk, record });
+    put("EQTYPE#FORKLIFT", { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60 });
+    put("GANG#G1", { gangId: "G1", name: "GANG A", equipmentType: ["FORKLIFT"] });
+    put("GANG#G2", { gangId: "G2", name: "GANG B", equipmentType: ["FORKLIFT"] });
+    put("UNIT#U1", { unitId: "U1", name: "Forklift 1", equipmentType: "FORKLIFT" });
+    put("UNIT#U2", { unitId: "U2", name: "Forklift 2", equipmentType: "FORKLIFT" });
+    Object.assign(res(db, "R1"), {
+      equipmentType: "FORKLIFT",
+      gangs: [{ gangId: "G1", name: "GANG A" }],
+      equipmentUnits: [{ unitId: "U1", name: "Forklift 1", equipmentType: "FORKLIFT" }],
+    });
+    // GANG A is in maintenance that afternoon.
+    put("OUTAGE#O1", { entityType: "OUTAGE", resourceType: "GANG", resourceId: "G1", reason: "Maintenance", active: true, startAt: "2026-11-20T12:00:00", endAt: "2026-11-20T16:00:00" });
+  }
+
+  test("the TO's list has the terminal's gangs and units, and what's offline at the new time", async () => {
+    const { db, routes } = await withChange();
+    withResources(db);
+    const body = (await routes.listActiveReservations(get())).body;
+    assert.deepEqual(body.gangs.NHMT.map((g) => g.gangId), ["G1", "G2"]);
+    assert.deepEqual(body.equipmentUnits.NHMT.map((u) => u.unitId), ["U1", "U2"]);
+    const r1 = body.items.find((i) => i.reservationId === "R1");
+    assert.deepEqual(r1.equipment, [{ equipmentType: "FORKLIFT", label: "Forklift" }]);
+    assert.deepEqual(r1.gangs, [{ gangId: "G1", name: "GANG A" }]);
+    assert.deepEqual(Object.keys(r1.changeRequest.offlineGangs), ["G1"]);
+  });
+
+  test("a TC's list doesn't get the terminal's gangs", async () => {
+    const ctx = setup({ claims: TC });
+    withResources(ctx.db);
+    const body = (await ctx.routes.listActiveReservations(get())).body;
+    assert.equal(body.gangs, undefined);
+    assert.deepEqual(body.items.find((i) => i.reservationId === "R1").equipment, [{ equipmentType: "FORKLIFT", label: "Forklift" }]);
+  });
+
+  test("accept can assign other gangs and units for the new time", async () => {
+    const { db, routes } = await withChange();
+    withResources(db);
+    const r = await routes.reviewReservationChange(post({ reservationId: "R1", decision: "ACCEPT", gangIds: ["G2"], equipmentUnitIds: ["U2"] }));
+    assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+    const saved = res(db, "R1");
+    assert.equal(saved.startAt, "2026-11-20T18:00:00.000Z");
+    assert.deepEqual(saved.gangs, [{ gangId: "G2", name: "GANG B" }]);
+    assert.deepEqual(saved.equipmentUnits, [{ unitId: "U2", name: "Forklift 2", equipmentType: "FORKLIFT" }]);
+    assert.equal(saved.lastChangeDecision.requested.offlineGangs, undefined);
+    const accepted = events(db, "R1").find((e) => e.type === "CHANGE_ACCEPTED");
+    assert.deepEqual(accepted.data.previousGangs, [{ gangId: "G1", name: "GANG A" }]);
+    assert.deepEqual(accepted.data.gangs, [{ gangId: "G2", name: "GANG B" }]);
+  });
+
+  test("accept refuses a gang that's offline at the new time, and a visit with no gang or unit", async () => {
+    const { db, routes } = await withChange();
+    withResources(db);
+    const offline = await routes.reviewReservationChange(post({ reservationId: "R1", decision: "ACCEPT", gangIds: ["G1"], equipmentUnitIds: ["U1"] }));
+    assert.equal(offline.statusCode, 409);
+    assert.match(offline.body.message, /GANG A is offline during this visit/);
+    assert.equal((await routes.reviewReservationChange(post({ reservationId: "R1", decision: "ACCEPT", gangIds: [], equipmentUnitIds: ["U1"] }))).statusCode, 400);
+    assert.equal((await routes.reviewReservationChange(post({ reservationId: "R1", decision: "ACCEPT", gangIds: ["G2"], equipmentUnitIds: [] }))).statusCode, 400);
+    assert.equal(res(db, "R1").startAt, "2026-11-20T14:00:00.000Z", "nothing changed");
+    assert.ok(res(db, "R1").changeRequest, "still waiting");
+  });
+
+  test("decline keeps the reason code for KPIs and refuses a malformed one", async () => {
+    const { db, routes } = await withChange();
+    assert.equal((await routes.reviewReservationChange(post({ reservationId: "R1", decision: "DECLINE", reasonCode: "no good" }))).statusCode, 400);
+    const r = await routes.reviewReservationChange(
+      post({ reservationId: "R1", decision: "DECLINE", reasonCode: "NO_EQUIPMENT", note: "No equipment available at the requested time" })
+    );
+    assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+    assert.equal(res(db, "R1").lastChangeDecision.reasonCode, "NO_EQUIPMENT");
+    assert.equal(events(db, "R1").find((e) => e.type === "CHANGE_DECLINED").data.reasonCode, "NO_EQUIPMENT");
+  });
+
   test("a TO reschedule answers a waiting change too", async () => {
     const { db, routes } = await withChange();
     const r = await routes.recordReservationOutcome(post({ reservationId: "R1", outcome: "CHANGE_REQUESTED", startAt: "2026-11-20T16:00:00.000Z" }));

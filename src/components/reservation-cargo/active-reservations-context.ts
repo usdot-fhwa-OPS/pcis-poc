@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { ActiveReservation } from "./reservation-manager-client";
+import type { ActiveReservation, EquipmentUnitOption, GangOption } from "./reservation-manager-client";
 
 // Who is looking at the Ongoing tables: it decides wording ("Requires Outcome" for the TO) and which actions show.
 export type Viewer = "TERMINAL_OPERATOR" | "TRANSPORTATION_COORDINATOR" | "CARGO_OWNER";
@@ -12,6 +12,9 @@ export type ActiveReservationsValue = {
   viewer: Viewer;
   items: ActiveReservation[];
   byUnit: Map<string, UnitVisits>;
+  // TO only: each terminal's active gangs and equipment units, for accepting a change. Empty for others.
+  gangs: Record<string, GangOption[]>;
+  equipmentUnits: Record<string, EquipmentUnitOption[]>;
   loaded: boolean;
   // Reloads the visits and the page's own (old CargoUnits) lists.
   refresh: () => Promise<void>;
