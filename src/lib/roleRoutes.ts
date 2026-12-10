@@ -10,6 +10,7 @@ import {
   Ship,
   ShipWheel,
   TriangleAlert,
+  Truck,
   User,
 } from 'lucide-react'
 
@@ -95,7 +96,7 @@ export const ROLE_ROUTES: Record<UserRole, RoleRouteConfig> = {
     navItems: [
       { title: 'Home', url: '/', icon: Home },
       { title: 'Cargo Reservations', url: '/reservation', icon: CalendarClock },
-      { title: 'Analytics', url: '/analytics', icon: BarChart },
+      { title: 'Available Operators', url: '/available-operators', icon: Truck },
     ],
     additionalRoutes: ['/notifications'],
   },

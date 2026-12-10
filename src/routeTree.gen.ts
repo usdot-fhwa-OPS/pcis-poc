@@ -27,6 +27,7 @@ import { Route as AuthenticatedBerthRequestModifyRouteImport } from './routes/_a
 import { Route as AuthenticatedBerthRequestConfirmationRouteImport } from './routes/_authenticated/berth-request-confirmation'
 import { Route as AuthenticatedBerthRequestAddRouteImport } from './routes/_authenticated/berth-request-add'
 import { Route as AuthenticatedBerthManagerRouteImport } from './routes/_authenticated/berth-manager'
+import { Route as AuthenticatedAvailableOperatorsRouteImport } from './routes/_authenticated/available-operators'
 import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
 import { Route as AuthenticatedHazardousCargoCargoUnitIDRouteImport } from './routes/_authenticated/hazardous-cargo.$cargoUnitID'
 
@@ -130,6 +131,12 @@ const AuthenticatedBerthManagerRoute =
     path: '/berth-manager',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedAvailableOperatorsRoute =
+  AuthenticatedAvailableOperatorsRouteImport.update({
+    id: '/available-operators',
+    path: '/available-operators',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedAnalyticsRoute = AuthenticatedAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
@@ -146,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/track': typeof TrackRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
+  '/available-operators': typeof AuthenticatedAvailableOperatorsRoute
   '/berth-manager': typeof AuthenticatedBerthManagerRoute
   '/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
   '/berth-request-confirmation': typeof AuthenticatedBerthRequestConfirmationRoute
@@ -166,6 +174,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/track': typeof TrackRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
+  '/available-operators': typeof AuthenticatedAvailableOperatorsRoute
   '/berth-manager': typeof AuthenticatedBerthManagerRoute
   '/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
   '/berth-request-confirmation': typeof AuthenticatedBerthRequestConfirmationRoute
@@ -189,6 +198,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/track': typeof TrackRoute
   '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
+  '/_authenticated/available-operators': typeof AuthenticatedAvailableOperatorsRoute
   '/_authenticated/berth-manager': typeof AuthenticatedBerthManagerRoute
   '/_authenticated/berth-request-add': typeof AuthenticatedBerthRequestAddRoute
   '/_authenticated/berth-request-confirmation': typeof AuthenticatedBerthRequestConfirmationRoute
@@ -213,6 +223,7 @@ export interface FileRouteTypes {
     | '/'
     | '/track'
     | '/analytics'
+    | '/available-operators'
     | '/berth-manager'
     | '/berth-request-add'
     | '/berth-request-confirmation'
@@ -233,6 +244,7 @@ export interface FileRouteTypes {
   to:
     | '/track'
     | '/analytics'
+    | '/available-operators'
     | '/berth-manager'
     | '/berth-request-add'
     | '/berth-request-confirmation'
@@ -255,6 +267,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/track'
     | '/_authenticated/analytics'
+    | '/_authenticated/available-operators'
     | '/_authenticated/berth-manager'
     | '/_authenticated/berth-request-add'
     | '/_authenticated/berth-request-confirmation'
@@ -407,6 +420,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBerthManagerRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/available-operators': {
+      id: '/_authenticated/available-operators'
+      path: '/available-operators'
+      fullPath: '/available-operators'
+      preLoaderRoute: typeof AuthenticatedAvailableOperatorsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/analytics': {
       id: '/_authenticated/analytics'
       path: '/analytics'
@@ -441,6 +461,7 @@ const AuthenticatedHazardousCargoRouteWithChildren =
 
 interface AuthenticatedRouteChildren {
   AuthenticatedAnalyticsRoute: typeof AuthenticatedAnalyticsRoute
+  AuthenticatedAvailableOperatorsRoute: typeof AuthenticatedAvailableOperatorsRoute
   AuthenticatedBerthManagerRoute: typeof AuthenticatedBerthManagerRoute
   AuthenticatedBerthRequestAddRoute: typeof AuthenticatedBerthRequestAddRoute
   AuthenticatedBerthRequestConfirmationRoute: typeof AuthenticatedBerthRequestConfirmationRoute
@@ -461,6 +482,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAnalyticsRoute: AuthenticatedAnalyticsRoute,
+  AuthenticatedAvailableOperatorsRoute: AuthenticatedAvailableOperatorsRoute,
   AuthenticatedBerthManagerRoute: AuthenticatedBerthManagerRoute,
   AuthenticatedBerthRequestAddRoute: AuthenticatedBerthRequestAddRoute,
   AuthenticatedBerthRequestConfirmationRoute:
