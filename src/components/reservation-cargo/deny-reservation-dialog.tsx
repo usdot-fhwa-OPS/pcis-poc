@@ -63,7 +63,7 @@ export function DenyReservationDialog({ reservation, onClose, onDone }: DenyRese
                 <CircleX className="size-6 stroke-red-600" />
               </span>
               <div className="text-xs leading-5 text-muted-foreground">
-                <p>
+                <p className="font-semibold text-gray-900">
                   Deny reservation {reservation.confirmationCode} for {cargoUnitsLabel(reservation)}?
                 </p>
                 <p>
@@ -79,7 +79,7 @@ export function DenyReservationDialog({ reservation, onClose, onDone }: DenyRese
                 Reason <span className="text-red-600">*</span>
               </Label>
               <Select value={reasonCode || undefined} onValueChange={setReasonCode}>
-                <SelectTrigger id="deny-reason-code" className="w-full">
+                <SelectTrigger id="deny-reason-code" className="w-full focus:ring-0 focus-visible:ring-0">
                   <SelectValue placeholder="Select a reason" />
                 </SelectTrigger>
                 <SelectContent>

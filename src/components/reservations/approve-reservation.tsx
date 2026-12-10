@@ -80,8 +80,8 @@ function AcceptForm({
       </DialogHeader>
       <div className="px-4 min-h-0 overflow-y-auto grid gap-5">
         <div className="flex items-center gap-4">
-          <span className="inline-flex shrink-0 rounded-full p-3 bg-green-100">
-            <CircleCheckBig className="size-6 stroke-green-600" />
+          <span className="inline-flex shrink-0 rounded-full p-1.5 bg-green-100">
+            <CircleCheckBig className="size-4 stroke-green-600" />
           </span>
           <p className="text-xs leading-5 text-muted-foreground">
             This request will be confirmed for {formatReservationTime(reservation.startAt)}.
