@@ -1,3 +1,4 @@
+import { Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
@@ -184,9 +185,14 @@ function ModifyForm({
     <>
       <DialogHeader>
         <DialogTitle className="text-lg font-semibold">Modify Reservation Request</DialogTitle>
-        <DialogDescription className="text-xs leading-5">
-          Change the time or equipment, assign units and gangs, and accept the request in one step.
-        </DialogDescription>
+        <div className="flex items-center gap-4">
+          <span className="inline-flex shrink-0 rounded-full p-1.5 bg-gray-100">
+            <Pencil className="size-4 stroke-gray-600" />
+          </span>
+          <DialogDescription className="text-xs leading-5">
+            Change the time or equipment, assign units and gangs, and accept the request in one step.
+          </DialogDescription>
+        </div>
       </DialogHeader>
 
       <div className="grid gap-5 py-2 min-h-0 overflow-y-auto">
