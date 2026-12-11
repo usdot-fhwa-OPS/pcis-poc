@@ -15,11 +15,14 @@ import {
   VisitStatusCell,
 } from "../reservation-cargo/visit-cells.tsx";
 import { NameWithEmail } from "../reservation-cargo/name-with-email.tsx";
+import { CargoUnitsSummary } from "../reservation-cargo/cargo-units-dialog.tsx";
+import type { ActiveReservation } from "../reservation-cargo/reservation-manager-client.tsx";
 
 
 
-// TO Ongoing: one row per cargo unit; the Bill of Lading, Confirmation Code and time come from the unit's visit.
-type OngoingUnitRow = {
+// One cargo unit row, as the TO Completed table lists them; the Bill of Lading, Confirmation Code and time come from
+// the unit's visit.
+export type OngoingUnitRow = {
   cargoUnitID: string;
   bcoName?: string;
   bcoEmail?: string;
@@ -71,9 +74,76 @@ const ongoingColumns = (): ColumnDef<OngoingUnitRow>[] => [
   },
 ];
 
-export const columns = (status: string): ColumnDef<any>[] => {
-  if (status === "Ongoing") return ongoingColumns();
+// TO Ongoing: one row per reservation. `unit` is one of its units from the page's list (the status and Record
+// Outcome cells look the visit up through it); `visit` is missing for a unit with no visit here yet.
+export type OngoingReservationRow = {
+  key: string;
+  unit: OngoingUnitRow;
+  visit?: ActiveReservation;
+  cargoUnitIDs: string[];
+};
 
+export const ongoingReservationColumns = (onViewUnits: (reservationId: string) => void): ColumnDef<OngoingReservationRow>[] => [
+  {
+    id: "billOfLading",
+    header: "Bill of Lading",
+    cell: ({ row }) => row.original.visit?.billOfLading || "—",
+  },
+  {
+    id: "confirmationCode",
+    header: "Confirmation Code",
+    cell: ({ row }) => row.original.visit?.confirmationCode || "—",
+  },
+  {
+    id: "cargoUnits",
+    header: "Cargo Units",
+    cell: ({ row }) => {
+      const { visit, cargoUnitIDs } = row.original;
+      return <CargoUnitsSummary ids={cargoUnitIDs} onView={visit ? () => onViewUnits(visit.reservationId) : undefined} />;
+    },
+  },
+  {
+    id: "bco",
+    header: "BCO",
+    cell: ({ row }) => {
+      const { unit, visit } = row.original;
+      const owner = visit?.units?.find((u) => u.bcoName || u.bcoEmail);
+      return <NameWithEmail name={owner?.bcoName ?? unit.bcoName} email={owner?.bcoEmail ?? unit.bcoEmail} />;
+    },
+  },
+  {
+    id: "transportationCoordinator",
+    header: "Transportation Coordinator",
+    cell: ({ row }) => {
+      const { unit, visit } = row.original;
+      return (
+        <NameWithEmail
+          name={visit?.requestingUserName ?? unit.transopName}
+          email={visit?.requestingUserEmail ?? unit.transopEmail}
+        />
+      );
+    },
+  },
+  {
+    id: "dateRequested",
+    header: "Date Requested",
+    cell: ({ row }) => <VisitRequestedTimeCell unit={row.original.unit} />,
+  },
+  {
+    id: "status",
+    header: () => <div className="text-center">Status</div>,
+    cell: ({ row }) => <VisitStatusCell unit={row.original.unit} />,
+  },
+  {
+    id: "recordOutcome",
+    header: () => <div className="text-center">Record Outcome</div>,
+    cell: ({ row }) => <OperatorOutcomeCell unit={row.original.unit} />,
+    enableSorting: false,
+    enableColumnFilter: false,
+  },
+];
+
+export const columns = (status: string): ColumnDef<any>[] => {
   const baseColumns: ColumnDef<any>[] = [
     { accessorKey: "vesselID", header: "Vessel ID" },
     { accessorKey: "cargoUnitID", header: "Cargo Unit ID" }, 
