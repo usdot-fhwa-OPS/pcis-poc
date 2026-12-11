@@ -468,6 +468,24 @@ describe("reviewReservationChange (TO)", () => {
     assert.equal(events(db, "R1").find((e) => e.type === "CHANGE_DECLINED").data.reasonCode, "NO_EQUIPMENT");
   });
 
+  test("a TO reschedule keeps its note on the reservation; a later accepted change clears it", async () => {
+    const { db, routes } = setup();
+    const r = await routes.recordReservationOutcome(
+      post({ reservationId: "R1", outcome: "CHANGE_REQUESTED", startAt: "2026-11-20T16:00:00.000Z", note: "Driver stuck in traffic" })
+    );
+    assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+    assert.equal(res(db, "R1").rescheduleNote, "Driver stuck in traffic");
+    await routes.recordReservationOutcome(post({ reservationId: "R1", outcome: "CHANGE_REQUESTED", startAt: "2026-11-20T17:00:00.000Z" }));
+    assert.equal(res(db, "R1").rescheduleNote, undefined, "a reschedule without a note clears it");
+
+    await routes.recordReservationOutcome(post({ reservationId: "R1", outcome: "CHANGE_REQUESTED", startAt: "2026-11-20T16:00:00.000Z", note: "Again" }));
+    const tc = setup({ claims: TC });
+    tc.db.tables = db.tables;
+    await tc.routes.requestReservationChange(post({ reservationId: "R1", startAt: "2026-11-20T18:00:00.000Z" }));
+    await routes.reviewReservationChange(post({ reservationId: "R1", decision: "ACCEPT" }));
+    assert.equal(res(db, "R1").rescheduleNote, undefined, "accepting the TC's change clears it");
+  });
+
   test("a TO reschedule answers a waiting change too", async () => {
     const { db, routes } = await withChange();
     const r = await routes.recordReservationOutcome(post({ reservationId: "R1", outcome: "CHANGE_REQUESTED", startAt: "2026-11-20T16:00:00.000Z" }));

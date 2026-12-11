@@ -38,6 +38,8 @@ export type TrackingResult = {
   requestedStartAt: string | null
   // The terminal's reason when the request was denied.
   denialReason?: string | null
+  // The Terminal Operator's note on a No Show, a cancel by the terminal, or a reschedule, if they wrote one.
+  terminalNote?: { kind: 'NO_SHOW' | 'CANCELLED' | 'RESCHEDULED'; note: string; at: string | null } | null
   twicEscortRequired: boolean | null
   driver: { name: string | null }
   equipment: string[]

@@ -507,6 +507,9 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
     const units = await linkedUnits(reservation, moves);
     const before = { startAt: reservation.startAt, endAt: reservation.endAt, durationMins: Number(reservation.durationMins) };
     const after = { startAt, endAt, durationMins };
+    // Like a deny reason, the TO's note is kept on the reservation (guests see it on the tracking page). A reschedule
+    // without a note clears the last one.
+    const noteValues = note ? { ":rnote": note } : {};
 
     const items = [
       {
@@ -515,7 +518,8 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
           Key: { reservationId: reservation.reservationId },
           UpdateExpression:
             "SET #s = :confirmed, startAt = :start, endAt = :end, durationMins = :dur, overtimeAccepted = :ot, " +
-            "modifiedByTerminal = :yes, rescheduledAt = :now, rescheduledBy = :by, updatedAt = :now REMOVE changeRequest, changeRequestId",
+            "modifiedByTerminal = :yes, rescheduledAt = :now, rescheduledBy = :by, updatedAt = :now" +
+            (note ? ", rescheduleNote = :rnote REMOVE changeRequest, changeRequestId" : " REMOVE changeRequest, changeRequestId, rescheduleNote"),
           ConditionExpression: "#s = :current",
           ExpressionAttributeNames: { "#s": "status" },
           ExpressionAttributeValues: {
@@ -528,6 +532,7 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
             ":yes": true,
             ":now": nowIso,
             ":by": actor.email,
+            ...noteValues,
           },
         },
       },
@@ -765,7 +770,8 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
             Update: {
               TableName: RESERVATIONS_TABLE,
               Key: { reservationId: reservation.reservationId },
-              UpdateExpression: `SET ${acceptSet} REMOVE changeRequest, changeRequestId`,
+              // The visit moves again, so an earlier reschedule note no longer applies.
+              UpdateExpression: `SET ${acceptSet} REMOVE changeRequest, changeRequestId, rescheduleNote`,
               ConditionExpression: condition,
               ExpressionAttributeNames: { "#s": "status" },
               ExpressionAttributeValues: acceptValues,

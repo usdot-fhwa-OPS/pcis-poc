@@ -10,6 +10,7 @@
 // What a guest sees follows the G-2 mockup (decided 2026-11-19): status, timeline, terminal (with its time zone),
 // pickup window, TWIC escort, driver, and per cargo unit the vessel, route, weight, hazard class, location, BCO and
 // TC names, plus which cargo units the entered factor matched.
+// It also returns the deny reason, and the Terminal Operator's note on a No Show, cancel or reschedule (terminalNote).
 // It never returns email addresses, gangs, BL or booking numbers, gate passes or vehicles.
 
 import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
@@ -114,6 +115,32 @@ export function deniedReason(reservation, events) {
   return denied ? denied.data.reason : null;
 }
 
+const ROLE_TO = "TERMINAL_OPERATOR";
+const VISIT_STATUSES = new Set(["CONFIRMED", "IN_PROGRESS", "COMPLETED"]);
+
+// The Terminal Operator's note on a No Show, a cancel or a reschedule, for the page's blue note; null when they wrote
+// none. A cancel by the Transportation Coordinator isn't the terminal's note. A reschedule note shows only while the
+// TO's reschedule is the visit's latest time change; older visits without rescheduleNote read it from the events.
+export function terminalNote(reservation, events) {
+  if (reservation.status === "NO_SHOW") {
+    return reservation.outcomeNote ? { kind: "NO_SHOW", note: reservation.outcomeNote, at: orNull(reservation.outcomeAt) } : null;
+  }
+  if (reservation.status === "CANCELLED") {
+    return reservation.cancelledByRole === ROLE_TO && reservation.cancelNote
+      ? { kind: "CANCELLED", note: reservation.cancelNote, at: orNull(reservation.cancelledAt) }
+      : null;
+  }
+  if (!VISIT_STATUSES.has(reservation.status)) return null;
+  if (reservation.rescheduleNote) return { kind: "RESCHEDULED", note: reservation.rescheduleNote, at: orNull(reservation.rescheduledAt) };
+  const lastMove = [...events]
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    .reverse()
+    .find((e) => e.type === "CHANGE_ACCEPTED" || (e.type === "CHANGE_REQUESTED" && e.data?.resolution === "RESCHEDULED"));
+  return lastMove?.type === "CHANGE_REQUESTED" && lastMove.data?.note
+    ? { kind: "RESCHEDULED", note: lastMove.data.note, at: lastMove.createdAt }
+    : null;
+}
+
 export function toTrackingView({ reservation, moves, cargoUnits, events, terminalConfig, actors, matchedCargoUnitIDs = [] }) {
   const sortedMoves = sortMoves(moves);
   const history = [...events]
@@ -144,6 +171,8 @@ export function toTrackingView({ reservation, moves, cargoUnits, events, termina
     requestedStartAt: orNull(reservation.preferredStartAt),
     // The terminal's reason, shown to the guest when the request was denied (e.g. not enough information).
     denialReason: reservation.status === "DENIED" ? deniedReason(reservation, events) : null,
+    // The terminal's note on a No Show, cancel or reschedule, if it wrote one.
+    terminalNote: terminalNote(reservation, events),
     twicEscortRequired: typeof reservation.twicEscortRequired === "boolean" ? reservation.twicEscortRequired : null,
     // The TC who requested the visit drives it (I-3).
     driver: { name: orNull(reservation.requestingUserName) },

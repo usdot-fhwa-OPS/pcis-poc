@@ -192,7 +192,9 @@ function OutcomeForm({ visit, onClose, onDone }: { visit: ActiveReservation } & 
               }
             />
             <span className="text-xs text-muted-foreground">
-              {outcome === "CHANGE_REQUESTED" ? "Kept in the reservation's history." : "The Transportation Coordinator sees this note."}
+              {outcome === "CHANGE_REQUESTED"
+                ? "Optional. Guests see this note on the Track a Reservation page."
+                : "Optional. The Transportation Coordinator sees this note, and guests see it on the Track a Reservation page."}
             </span>
           </div>
         )}

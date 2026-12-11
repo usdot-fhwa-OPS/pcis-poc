@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { createReservationTrackingRoutes, cognitoUserLookup, NOT_FOUND } from "./reservation-tracking.mjs";
+import { createReservationTrackingRoutes, cognitoUserLookup, NOT_FOUND, terminalNote } from "./reservation-tracking.mjs";
 
 const response = (statusCode, body) => ({ statusCode, body });
 
@@ -85,6 +85,7 @@ describe("POST /public/track", () => {
       window: { start: "2026-11-20T14:00:00.000Z", end: "2026-11-20T15:30:00.000Z" },
       requestedStartAt: "2026-11-20T13:00:00.000Z",
       denialReason: null,
+      terminalNote: null,
       twicEscortRequired: true,
       driver: { name: "Robert Brown" },
       equipment: ["Forklift", "Crane"],
@@ -253,6 +254,31 @@ describe("POST /public/track", () => {
     } finally {
       console.error = original;
     }
+  });
+});
+
+describe("terminalNote", () => {
+  const ev = (type, createdAt, data = {}) => ({ type, createdAt, data });
+
+  test("a No Show or a terminal cancel shows the TO's note; a TC's cancel doesn't", () => {
+    assert.deepEqual(terminalNote({ status: "NO_SHOW", outcomeNote: "No call", outcomeAt: "T1" }, []), { kind: "NO_SHOW", note: "No call", at: "T1" });
+    assert.equal(terminalNote({ status: "NO_SHOW" }, []), null);
+    assert.deepEqual(
+      terminalNote({ status: "CANCELLED", cancelNote: "Crane down", cancelledByRole: "TERMINAL_OPERATOR", cancelledAt: "T2" }, []),
+      { kind: "CANCELLED", note: "Crane down", at: "T2" }
+    );
+    assert.equal(terminalNote({ status: "CANCELLED", cancelNote: "Not needed", cancelledByRole: "TRANSPORTATION_COORDINATOR" }, []), null);
+  });
+
+  test("a reschedule note shows while that reschedule is the latest time change", () => {
+    assert.deepEqual(terminalNote({ status: "CONFIRMED", rescheduleNote: "Coming at 3", rescheduledAt: "T3" }, []), {
+      kind: "RESCHEDULED", note: "Coming at 3", at: "T3",
+    });
+    const rescheduled = ev("CHANGE_REQUESTED", "2026-12-01T10:00:00Z", { resolution: "RESCHEDULED", note: "Traffic" });
+    assert.deepEqual(terminalNote({ status: "IN_PROGRESS" }, [rescheduled]), { kind: "RESCHEDULED", note: "Traffic", at: "2026-12-01T10:00:00Z" });
+    assert.equal(terminalNote({ status: "CONFIRMED" }, [rescheduled, ev("CHANGE_ACCEPTED", "2026-12-01T11:00:00Z")]), null, "moved again since");
+    assert.equal(terminalNote({ status: "CONFIRMED" }, [ev("CHANGE_REQUESTED", "2026-12-01T10:00:00Z", { pending: true, note: "TC's own note" })]), null);
+    assert.equal(terminalNote({ status: "DENIED", rescheduleNote: "x" }, []), null);
   });
 });
 
