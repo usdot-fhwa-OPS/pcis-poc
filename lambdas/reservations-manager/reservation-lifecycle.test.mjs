@@ -377,6 +377,8 @@ describe("reviewReservationChange (TO)", () => {
     assert.equal(saved.overtimeAccepted, true);
     assert.equal(saved.changeRequest, undefined);
     assert.equal(saved.lastChangeDecision.decision, "ACCEPT");
+    assert.equal(saved.lastChangeDecision.previousStartAt, "2026-11-20T14:00:00.000Z", "the time before the change");
+    assert.equal(saved.lastChangeDecision.requested.startAt, "2026-11-20T23:00:00.000Z");
     assert.equal(unit(db, "CU-1").reservationTime, "06:00 PM");
     assert.ok(events(db, "R1").some((e) => e.type === "CHANGE_ACCEPTED" && e.data.overtimeAccepted === true));
   });

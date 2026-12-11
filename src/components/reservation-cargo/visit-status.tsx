@@ -25,7 +25,10 @@ export function VisitStatusBadge({ visit, viewer }: { visit: ActiveReservation; 
   const label = visitStatusLabel(visit, viewer);
   const color =
     label === "Pending Pick Up" ? COLORS.pending : label === "In Progress" ? COLORS.progress : COLORS.attention;
-  const declined = visit.lastChangeDecision?.decision === "DECLINE" && viewer === "TRANSPORTATION_COORDINATOR";
+  const decision = visit.lastChangeDecision;
+  // A TC's modification that was answered stays on record under the status (the visit is back to Pending Pick Up).
+  const accepted = decision?.decision === "ACCEPT" && !visit.changeRequest;
+  const declined = decision?.decision === "DECLINE" && !visit.changeRequest;
   return (
     <div className="grid min-w-[150px] justify-items-center gap-1 text-center">
       <Badge className={cn("gap-1 whitespace-normal rounded-full border-transparent", color)}>
@@ -41,9 +44,17 @@ export function VisitStatusBadge({ visit, viewer }: { visit: ActiveReservation; 
           {visit.changeRequest.overtimeAccepted ? " (overtime)" : ""}
         </span>
       )}
+      {accepted && (
+        <span className="text-xs text-muted-foreground">
+          Modification accepted
+          {decision?.previousStartAt ? ` (was ${formatReservationTime(decision.previousStartAt)})` : ""}
+        </span>
+      )}
       {declined && (
         <span className="text-xs text-red-700">
-          Change declined{visit.lastChangeDecision?.note ? `: ${visit.lastChangeDecision.note}` : ""}
+          Modification declined
+          {decision?.requested?.startAt ? ` (asked for ${formatReservationTime(decision.requested.startAt)})` : ""}
+          {decision?.note ? `: ${decision.note}` : ""}
         </span>
       )}
     </div>

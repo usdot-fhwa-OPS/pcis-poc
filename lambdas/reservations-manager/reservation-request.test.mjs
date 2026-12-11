@@ -78,11 +78,11 @@ function setup({ claims = TC } = {}) {
   const db = new FakeDb();
   db.put("CargoUnits", {
     cargoUnitID: "HLCU-1", terminalID: "NHMT", transopEmail: "TC@example.com", bcoEmail: "bco@example.com",
-    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
+    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "Released", holds: {},
   });
   db.put("CargoUnits", {
     cargoUnitID: "HLCU-2", terminalID: "NHMT", transopEmail: "tc@example.com", bcoEmail: "bco@example.com",
-    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
+    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "Released", holds: {},
   });
   // Same BL: one of this TC's units that's still on the ship, and one assigned to another TC (never listed).
   db.put("CargoUnits", {
@@ -91,7 +91,7 @@ function setup({ claims = TC } = {}) {
   });
   db.put("CargoUnits", {
     cargoUnitID: "HLCU-9", terminalID: "NHMT", transopEmail: "other@example.com", bcoEmail: "bco@example.com",
-    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "On-Dock", holds: {},
+    reservationStatus: ACCEPTED_STATUS, assignmentStatus: "ACCEPTED", containerStatus: "Released", holds: {},
   });
   for (const id of ["HLCU-1", "HLCU-2", "HLCU-3", "HLCU-9"]) db.tables.CargoUnits.get(id).billOfLading = "BL-1";
   db.put("TerminalResources", { terminalId: "NHMT", sk: "EQTYPE#FORKLIFT", record: { equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 60, active: true } });
@@ -244,9 +244,13 @@ describe("createReservationRequest", () => {
     });
   }
 
-  test("rejects units that are on the ship, held, at another terminal or already reserved", async () => {
+  test("rejects units that aren't Released, held, at another terminal or already reserved", async () => {
     const cases = [
       [{ containerStatus: "On-Ship" }, 422],
+      [{ containerStatus: "Discharged" }, 422],
+      [{ containerStatus: "In-Yard" }, 422],
+      [{ containerStatus: "Undergoing Inspection" }, 422],
+      [{ containerStatus: undefined }, 422],
       [{ holds: { customs: true } }, 422],
       [{ terminalID: undefined }, 422],
       [{ reservationStatus: LEGACY_REQUESTED_STATUS }, 409],
@@ -333,7 +337,7 @@ describe("listReservableCargoUnits", () => {
     assert.equal(res.body.terminalId, "NHMT");
     assert.deepEqual(
       res.body.units.map((u) => [u.cargoUnitID, u.available, u.reason]),
-      [["HLCU-1", true, null], ["HLCU-2", true, null], ["HLCU-3", false, "Still on the ship"]]
+      [["HLCU-1", true, null], ["HLCU-2", true, null], ["HLCU-3", false, "Not released yet"]]
     );
     assert.equal(res.body.availableCount, 2);
     assert.equal(res.body.units.some((u) => u.cargoUnitID === "HLCU-9"), false, "another TC's unit is never listed");
@@ -529,5 +533,71 @@ describe("booking window: two weeks ahead, opening hours, closures", () => {
     assert.equal(byDate["2026-11-26"].closure, "Thanksgiving");
     assert.deepEqual(byDate["2026-11-27"].open, [{ open: "07:00", close: "12:00" }]);
     assert.deepEqual(byDate["2026-11-20"].open, [{ open: "07:00", close: "17:00" }]);
+  });
+});
+
+describe("Bill of Lading assignments (shared by several TCs)", () => {
+  // BL-2: three units, no unit-by-unit TC, assigned through the BL to tc@ (accepted) and jane@ (pending).
+  function shared() {
+    const ctx = setup();
+    const blAssignments = {
+      "tc@example.com": { email: "tc@example.com", name: "Tess Coord", status: "ACCEPTED" },
+      "jane@example.com": { email: "jane@example.com", name: "Jane Doe", status: "PENDING" },
+    };
+    for (const [id, containerStatus, holds] of [["BL2-1", "Released", {}], ["BL2-2", "Released", { customs: true }], ["BL2-3", "On-Ship", {}]]) {
+      ctx.db.put("CargoUnits", {
+        cargoUnitID: id, billOfLading: "BL-2", terminalID: "NHMT", bcoEmail: "bco@example.com", reservationStatus: "unassigned",
+        assignmentStatus: "UNASSIGNED", containerStatus, holds, blAssignments, blAssignmentsVersion: 1,
+      });
+    }
+    return ctx;
+  }
+
+  test("an accepted TC lists every unit on the BL, with why each one can't be picked yet", async () => {
+    const { routes } = shared();
+    const res = await routes.listReservableCargoUnits(authed({ queryStringParameters: { billOfLading: "BL-2" } }));
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(
+      res.body.units.map((u) => [u.cargoUnitID, u.available, u.reason]),
+      [["BL2-1", true, null], ["BL2-2", false, "On hold"], ["BL2-3", false, "Not released yet"]]
+    );
+  });
+
+  test("a TC whose assignment is still pending sees the units but can't pick them", async () => {
+    const ctx = shared();
+    const jane = createReservationRequestRoutes({ db: ctx.db, response, verify: async () => ({ ...TC, email: "jane@example.com" }), now: () => NOW });
+    const res = await jane.listReservableCargoUnits(authed({ queryStringParameters: { billOfLading: "BL-2" } }));
+    assert.equal(res.statusCode, 200);
+    assert.ok(res.body.units.every((u) => u.reason === "Assignment not accepted yet"));
+  });
+
+  test("a TC not assigned to the BL can't see it", async () => {
+    const ctx = shared();
+    const other = createReservationRequestRoutes({ db: ctx.db, response, verify: async () => ({ ...TC, email: "nobody@example.com" }), now: () => NOW });
+    assert.equal((await other.listReservableCargoUnits(authed({ queryStringParameters: { billOfLading: "BL-2" } }))).statusCode, 404);
+  });
+
+  test("requesting a unit claims it for that TC, conditioned on their accepted BL assignment and no other visit", async () => {
+    const ctx = shared();
+    const res = await ctx.routes.createReservationRequest(
+      createEvent({ preferredStartAt: "2026-11-20T14:00:00.000Z", equipmentType: "FORKLIFT", cargoUnitIDs: ["BL2-1"] })
+    );
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    const update = ctx.db.transactions[0].find((op) => op.Update).Update;
+    assert.match(update.ConditionExpression, /^blAssignments\.#tc\.#st = :bl AND NOT \(reservationStatus IN/);
+    assert.equal(update.ExpressionAttributeNames["#tc"], "tc@example.com");
+    assert.equal(update.ExpressionAttributeValues[":bl"], "ACCEPTED");
+    assert.match(update.UpdateExpression, /transopEmail = :me, assignmentStatus = :accepted, transopName = :name/);
+    assert.equal(update.ExpressionAttributeValues[":me"], "tc@example.com");
+  });
+
+  test("a unit another TC on the BL already reserved can't be requested", async () => {
+    const ctx = shared();
+    Object.assign(ctx.db.tables.CargoUnits.get("BL2-1"), { transopEmail: "jane@example.com", reservationStatus: LEGACY_REQUESTED_STATUS });
+    const res = await ctx.routes.createReservationRequest(
+      createEvent({ preferredStartAt: "2026-11-20T14:00:00.000Z", equipmentType: "FORKLIFT", cargoUnitIDs: ["BL2-1"] })
+    );
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /Already reserved/);
   });
 });

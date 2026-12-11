@@ -14,17 +14,9 @@ import {
   VisitRequestedTimeCell,
   VisitStatusCell,
 } from "../reservation-cargo/visit-cells.tsx";
+import { NameWithEmail } from "../reservation-cargo/name-with-email.tsx";
 
 
-// A name with the email in grey underneath, as in the Requested table.
-function NameWithEmail({ name, email }: { name?: string; email?: string }) {
-  return (
-    <div>
-      <p>{name || "—"}</p>
-      <p className="text-xs text-gray-500 break-all">{email}</p>
-    </div>
-  );
-}
 
 // TO Ongoing: one row per cargo unit; the Bill of Lading, Confirmation Code and time come from the unit's visit.
 type OngoingUnitRow = {

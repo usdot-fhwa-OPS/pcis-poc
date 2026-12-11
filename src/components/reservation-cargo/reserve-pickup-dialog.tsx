@@ -75,7 +75,8 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
   const [loadError, setLoadError] = useState<string | undefined>();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const isOnShip = cargoUnit.containerStatus === "On-Ship";
+  // Only Released cargo can be reserved (On-Ship, Discharged, In-Yard and Undergoing Inspection can't).
+  const notReleased = cargoUnit.containerStatus !== "Released";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -185,14 +186,14 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
         <Tooltip delayDuration={300}>
           <TooltipTrigger asChild>
             <span>
-              <Button variant="outline" onClick={() => setIsOpen(true)} disabled={isOnShip}>
+              <Button variant="outline" onClick={() => setIsOpen(true)} disabled={notReleased}>
                 Reserve
               </Button>
             </span>
           </TooltipTrigger>
-          {isOnShip && (
+          {notReleased && (
             <TooltipContent>
-              <p>Cargo Unit still on ship. Cannot reserve.</p>
+              <p>Not released yet ({cargoUnit.containerStatus || "On-Ship"}). It can be reserved once the terminal releases it.</p>
             </TooltipContent>
           )}
         </Tooltip>

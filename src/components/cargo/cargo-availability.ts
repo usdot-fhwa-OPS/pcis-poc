@@ -36,7 +36,7 @@ export function normalizeHolds(holds?: CargoHolds | null): string[] {
 
 export function isCargoSelectable(cargo: CargoAvailabilityItem): boolean {
   return (
-    (cargo.containerStatus === "Released" || cargo.containerStatus === "Discharged") &&
+    cargo.containerStatus === "Released" &&
     normalizeHolds(cargo.holds).length === 0
   )
 }

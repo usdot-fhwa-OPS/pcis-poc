@@ -697,7 +697,17 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
       const actor = { email: user.email, role: ROLE_TO };
       // Stored without the offline lists listActiveReservations adds.
       const requested = { ...change };
-      const lastChangeDecision = { decision, ...(note ? { note } : {}), ...(reasonCode ? { reasonCode } : {}), at: nowIso, by: user.email, requested };
+      // The record that a modification was requested and how it was answered, with the time the visit had before.
+      const lastChangeDecision = {
+        decision,
+        ...(note ? { note } : {}),
+        ...(reasonCode ? { reasonCode } : {}),
+        at: nowIso,
+        by: user.email,
+        requested,
+        previousStartAt: reservation.startAt,
+        previousEndAt: reservation.endAt,
+      };
       const condition = "#s = :current AND changeRequestId = :cid";
 
       if (decision === "DECLINE") {

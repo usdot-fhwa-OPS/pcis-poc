@@ -74,7 +74,8 @@ export function VisitConfirmationCodeCell({ cargoUnitID }: { cargoUnitID: string
   return <>{useCurrentOrCompletedVisit(cargoUnitID)?.confirmationCode || "—"}</>;
 }
 
-function DateOverTime({ value, date, time }: { value?: string | null; date?: string; time?: string }) {
+// A date with the time in grey underneath; from an ISO time, or the old date and time strings.
+export function DateOverTime({ value, date, time }: { value?: string | null; date?: string; time?: string }) {
   const shownDate = value ? format(new Date(value), "EEE, M/d/yyyy") : date;
   const shownTime = value ? format(new Date(value), "h:mm a") : time;
   if (!shownDate) return <span className="text-gray-400 font-semibold">&mdash;</span>;

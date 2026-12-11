@@ -578,7 +578,14 @@ export type ActiveReservation = {
     requiresOutcome: boolean,
     // A TC's reschedule or overtime waiting for the TO. The original booking stands meanwhile.
     changeRequest: ReservationChangeRequest | null,
-    lastChangeDecision: { decision: "ACCEPT" | "DECLINE", note?: string, at: string } | null,
+    // The last change the TC asked for and the TO's answer. previousStartAt: the time before it (newer records only).
+    lastChangeDecision: {
+        decision: "ACCEPT" | "DECLINE",
+        note?: string,
+        at: string,
+        previousStartAt?: string,
+        requested?: { startAt: string, overtimeAccepted?: boolean }
+    } | null,
     // For DENIED, CANCELLED and NO_SHOW: the reason or note left with it.
     closedNote: { status: string, note: string | null, at: string, byRole: string | null } | null,
     // For COMPLETED: when the TO marked it picked up.

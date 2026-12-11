@@ -50,6 +50,28 @@ export const TC_ROLES = ["Trucking Operator", "Rail Operator", "Third Party Logi
 // The TC has accepted the BCO's assignment (CargoUnits.assignmentStatus), so the unit can be requested.
 export const ASSIGNMENT_ACCEPTED = "ACCEPTED";
 
+// Bill of Lading assignments (see bill-of-lading.mjs): CargoUnits.blAssignments maps each assigned TC's email (lower
+// case) to { status, ... }. A TC who ACCEPTED can request any free unit on the BL; the request then claims it.
+export const BL_ACCEPTED = "ACCEPTED";
+export const assignmentKey = (email) => String(email || "").trim().toLowerCase();
+
+// This TC's assignment to the unit's Bill of Lading, or null.
+export function blAssignmentFor(unit, email) {
+  const map = unit?.blAssignments;
+  if (!map || typeof map !== "object") return null;
+  return map[assignmentKey(email)] ?? null;
+}
+
+// The unit is the TC's the old way: assigned to them unit by unit and accepted.
+export function heldByUnitAssignment(unit, email) {
+  return sameEmail(unit?.transopEmail, email) && unit?.assignmentStatus === ASSIGNMENT_ACCEPTED;
+}
+
+// The TC can see this unit: it's assigned to them unit by unit, or its Bill of Lading is (any answer so far).
+export function visibleToCoordinator(unit, email) {
+  return sameEmail(unit?.transopEmail, email) || Boolean(blAssignmentFor(unit, email));
+}
+
 // Reservation statuses that hold a cargo unit: while one of its visits is in one of these, the unit can't be
 // requested again. COMPLETED holds it for good (picked up). DENIED, CANCELLED and NO_SHOW free it for a new request.
 // CHANGE_REQUESTED is held here; once I-8 lets the TO set it as a final outcome, that case frees the unit too.
@@ -130,8 +152,10 @@ export function hasActiveHolds(holds) {
   return Boolean(holds);
 }
 
+// Only "Released" counts (user decision, 2026-12-11): On-Ship, Discharged, In-Yard and Undergoing Inspection don't.
+export const RELEASED_STATUS = "Released";
 export function isReleased(unit) {
-  return Boolean(unit.containerStatus) && unit.containerStatus !== "On-Ship";
+  return unit?.containerStatus === RELEASED_STATUS;
 }
 
 export function generateConfirmationCode() {
@@ -216,11 +240,13 @@ export function isUsableEquipment(record) {
 
 // Why this cargo unit can't go on a TC's visit at this terminal right now, or null if it can.
 // (Whether another reservation already holds it is checked separately, since that needs a query.)
+// A TC may use a unit assigned to them the old way (unit by unit) or through its Bill of Lading.
 export function unitBlocker(unit, user, terminalId) {
-  if (!sameEmail(unit.transopEmail, user.email)) return "Not assigned to you";
-  if (unit.assignmentStatus !== ASSIGNMENT_ACCEPTED) return "Assignment not accepted yet";
+  const byBl = blAssignmentFor(unit, user.email);
+  if (!sameEmail(unit.transopEmail, user.email) && !byBl) return "Not assigned to you";
+  if (!heldByUnitAssignment(unit, user.email) && byBl?.status !== BL_ACCEPTED) return "Assignment not accepted yet";
   if (LEGACY_VISIT_STATUSES.includes(unit.reservationStatus)) return "Already reserved";
-  if (!isReleased(unit)) return "Still on the ship";
+  if (!isReleased(unit)) return "Not released yet";
   if (hasActiveHolds(unit.holds)) return "On hold";
   if (!unit.terminalID) return "No terminal";
   if (terminalId && unit.terminalID !== terminalId) return "At another terminal";
@@ -232,7 +258,7 @@ export const BLOCKER_STATUS = {
   "Not assigned to you": 403,
   "Assignment not accepted yet": 409,
   "Already reserved": 409,
-  "Still on the ship": 422,
+  "Not released yet": 422,
   "On hold": 422,
   "No terminal": 422,
   "At another terminal": 400,
@@ -306,18 +332,23 @@ export function createUnitAvailability(db) {
         })
       );
       for (const unit of page.Items || []) {
-        if (sameEmail(unit.transopEmail, user.email)) byId.set(unit.cargoUnitID, unit);
+        if (visibleToCoordinator(unit, user.email)) byId.set(unit.cargoUnitID, unit);
       }
       ExclusiveStartKey = page.LastEvaluatedKey;
     } while (ExclusiveStartKey);
     return [...byId.values()].sort((a, b) => a.cargoUnitID.localeCompare(b.cargoUnitID));
   }
 
-  // How many units on this BL the TC has already asked for through "Describe units" requests that still hold them.
-  // Those requests name no unit, so they count against the BL as a whole until the TO picks the units at review.
+  // How many units on this BL are already asked for through "Describe units" requests that still hold them: the
+  // TC's own, plus those of other TCs the BL is assigned to (they draw on the same units). Those requests name no
+  // unit, so they count against the BL as a whole until the TO picks the units at review.
   async function describedUnitsHeld(billOfLading, user) {
     if (!billOfLading) return 0;
     const moves = [];
+    const sharedWith = new Set();
+    for (const unit of await loadBillOfLadingUnits({ billOfLading }, user)) {
+      for (const key of Object.keys(unit.blAssignments ?? {})) sharedWith.add(key);
+    }
     let ExclusiveStartKey;
     do {
       const page = await db.send(
@@ -338,7 +369,8 @@ export function createUnitAvailability(db) {
       const { Item } = await db.send(
         new GetCommand({ TableName: RESERVATIONS_TABLE, Key: { reservationId: move.reservationId } })
       );
-      if (Item && HOLDING_RESERVATION_STATUSES.has(Item.status) && sameEmail(Item.requestingUserEmail, user.email)) {
+      const requester = assignmentKey(Item?.requestingUserEmail);
+      if (Item && HOLDING_RESERVATION_STATUSES.has(Item.status) && (requester === assignmentKey(user.email) || sharedWith.has(requester))) {
         held += Number(move.quantity);
       }
     }
@@ -368,7 +400,7 @@ export function createUnitAvailability(db) {
 }
 
 export function createReservationRequestRoutes({ db, response, verify = defaultVerify, now = () => new Date() }) {
-  const { getCargoUnit, findHoldingReservation, describedUnitsHeld, reservableUnits } = createUnitAvailability(db);
+  const { getCargoUnit, findHoldingReservation, loadBillOfLadingUnits, describedUnitsHeld, reservableUnits } = createUnitAvailability(db);
 
   async function getEquipmentType(terminalId, equipmentType) {
     const result = await db.send(
@@ -422,7 +454,7 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
       if (params.cargoUnitID) {
         const unit = await getCargoUnit(params.cargoUnitID);
         if (!unit) throw new HttpError(404, `Cargo unit ${params.cargoUnitID} wasn't found.`);
-        if (isTransportationCoordinator(user.role) && !sameEmail(unit.transopEmail, user.email)) {
+        if (isTransportationCoordinator(user.role) && !visibleToCoordinator(unit, user.email)) {
           throw new HttpError(403, `Cargo unit ${params.cargoUnitID} isn't assigned to you.`);
         }
         if (!unit.terminalID) {
@@ -452,11 +484,18 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
       if (!isTransportationCoordinator(user.role)) {
         throw new HttpError(403, "Only Transportation Coordinators can request reservations.");
       }
-      const cargoUnitID = event.queryStringParameters?.cargoUnitID;
-      if (!cargoUnitID) throw new HttpError(400, "A cargoUnitID is required.");
+      // Either a cargo unit (its BL's units are listed) or, for a Bill of Lading assigned to the TC, the BL itself.
+      let cargoUnitID = event.queryStringParameters?.cargoUnitID;
+      const requestedBl = event.queryStringParameters?.billOfLading;
+      if (!cargoUnitID && requestedBl) {
+        const visible = (await loadBillOfLadingUnits({ billOfLading: requestedBl }, user))[0];
+        if (!visible) throw new HttpError(404, `Bill of Lading ${requestedBl} isn't assigned to you.`);
+        cargoUnitID = visible.cargoUnitID;
+      }
+      if (!cargoUnitID) throw new HttpError(400, "A cargoUnitID or billOfLading is required.");
       const anchor = await getCargoUnit(cargoUnitID);
       if (!anchor) throw new HttpError(404, `Cargo unit ${cargoUnitID} wasn't found.`);
-      if (!sameEmail(anchor.transopEmail, user.email)) {
+      if (!visibleToCoordinator(anchor, user.email)) {
         throw new HttpError(403, `Cargo unit ${cargoUnitID} isn't assigned to you.`);
       }
 
@@ -573,7 +612,7 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
       } else {
         const anchor = await getCargoUnit(request.anchorID);
         if (!anchor) throw new HttpError(404, `Cargo unit ${request.anchorID} wasn't found.`);
-        if (!sameEmail(anchor.transopEmail, user.email)) {
+        if (!visibleToCoordinator(anchor, user.email)) {
           throw new HttpError(403, `Cargo unit ${request.anchorID} isn't assigned to you.`);
         }
         if (!anchor.billOfLading) {
@@ -691,31 +730,51 @@ export function createReservationRequestRoutes({ db, response, verify = defaultV
       // Bridge: keep the old CargoUnits status fields in step so today's TO and TC screens still work.
       // Remove once I-8 and I-10 read from the reservation tables. Described units name no cargo unit, so they have none.
       const { reservationDate, reservationTime } = legacyDateTime(preferredStart);
-      const cargoUnitUpdates = selectedUnits.map((unit) => ({
-        Update: {
-          TableName: CARGO_UNITS_TABLE,
-          Key: { cargoUnitID: unit.cargoUnitID },
-          UpdateExpression:
-            "SET reservationStatus = :requested, reservationDate = :d, reservationTime = :t, " +
-            "reservationId = :rid, isTerminalNotify = :yes, isBCONotify = :yes, " +
-            "isTransportationNotify = :no, updatedAt = :now",
-          // Two requests for the same unit at once: the first sets LEGACY_REQUESTED_STATUS, so the second fails here.
-          ConditionExpression:
-            "assignmentStatus = :accepted AND transopEmail = :tc AND NOT (reservationStatus IN (:v0, :v1, :v2, :v3))",
-          ExpressionAttributeValues: {
-            ":requested": LEGACY_REQUESTED_STATUS,
-            ":accepted": ASSIGNMENT_ACCEPTED,
-            ":tc": unit.transopEmail,
-            ...Object.fromEntries(LEGACY_VISIT_STATUSES.map((status, i) => [`:v${i}`, status])),
-            ":d": reservationDate,
-            ":t": reservationTime,
-            ":rid": reservationId,
-            ":yes": true,
-            ":no": false,
-            ":now": nowIso,
+      // The claim. Two requests for the same unit at once, from this TC or another TC on the same Bill of Lading: the
+      // first sets LEGACY_REQUESTED_STATUS, so the second fails here. A unit reached through its BL becomes this TC's.
+      const cargoUnitUpdates = selectedUnits.map((unit) => {
+        const values = {
+          ":requested": LEGACY_REQUESTED_STATUS,
+          ":accepted": ASSIGNMENT_ACCEPTED,
+          ...Object.fromEntries(LEGACY_VISIT_STATUSES.map((status, i) => [`:v${i}`, status])),
+          ":d": reservationDate,
+          ":t": reservationTime,
+          ":rid": reservationId,
+          ":yes": true,
+          ":no": false,
+          ":now": nowIso,
+        };
+        const notOnVisit = "NOT (reservationStatus IN (:v0, :v1, :v2, :v3))";
+        let set =
+          "reservationStatus = :requested, reservationDate = :d, reservationTime = :t, " +
+          "reservationId = :rid, isTerminalNotify = :yes, isBCONotify = :yes, isTransportationNotify = :no, updatedAt = :now";
+        let condition;
+        let names;
+        if (heldByUnitAssignment(unit, user.email)) {
+          values[":tc"] = unit.transopEmail;
+          condition = `assignmentStatus = :accepted AND transopEmail = :tc AND ${notOnVisit}`;
+        } else {
+          names = { "#tc": assignmentKey(user.email), "#st": "status" };
+          values[":me"] = user.email;
+          values[":bl"] = BL_ACCEPTED;
+          set += ", transopEmail = :me, assignmentStatus = :accepted";
+          if (user.name) {
+            values[":name"] = user.name;
+            set += ", transopName = :name";
+          }
+          condition = `blAssignments.#tc.#st = :bl AND ${notOnVisit}`;
+        }
+        return {
+          Update: {
+            TableName: CARGO_UNITS_TABLE,
+            Key: { cargoUnitID: unit.cargoUnitID },
+            UpdateExpression: `SET ${set}`,
+            ConditionExpression: condition,
+            ...(names ? { ExpressionAttributeNames: names } : {}),
+            ExpressionAttributeValues: values,
           },
-        },
-      }));
+        };
+      });
 
       try {
         await db.send(

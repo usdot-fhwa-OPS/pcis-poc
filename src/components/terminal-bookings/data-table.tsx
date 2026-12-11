@@ -33,9 +33,12 @@ interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
   data: TData[]
   meta?: TerminalOperatorDataTableMeta
+  // The column the search box filters (default: Cargo Unit ID).
+  searchColumn?: string
+  searchPlaceholder?: string
 }
 
-export function DataTable<TData, TValue>({ columns, data ,meta}: DataTableProps<TData, TValue>) {
+export function DataTable<TData, TValue>({ columns, data ,meta, searchColumn = "cargoUnitID", searchPlaceholder = "Search cargo unit ID..."}: DataTableProps<TData, TValue>) {
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
 
   const [pagination, setPagination] = React.useState({
@@ -47,6 +50,8 @@ export function DataTable<TData, TValue>({ columns, data ,meta}: DataTableProps<
     data,
     columns,
     meta: meta as TerminalOperatorDataTableMeta,
+    // The data reloads in the background (every minute, and after each change): stay on the page being viewed.
+    autoResetPageIndex: false,
    
     state: { columnFilters, pagination },
     getCoreRowModel: getCoreRowModel(),
@@ -62,6 +67,11 @@ export function DataTable<TData, TValue>({ columns, data ,meta}: DataTableProps<
   const lastRow = Math.min((pageIndex + 1) * pageSize, totalRows)
   const pageCount = table.getPageCount()
 
+  // If the list shrank past the page being viewed, show its last page instead of an empty one.
+  React.useEffect(() => {
+    if (pageCount > 0 && pageIndex >= pageCount) table.setPageIndex(pageCount - 1)
+  }, [pageCount, pageIndex, table])
+
   return (
     <>
     {/* Filtering */}
@@ -69,11 +79,12 @@ export function DataTable<TData, TValue>({ columns, data ,meta}: DataTableProps<
       <div className="relative ml-auto">
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
         <Input
-          placeholder="Search cargo unit ID..."  
-          value={(table.getColumn("cargoUnitID")?.getFilterValue() as string) ?? ""} 
-          onChange={(event) =>
-            table.getColumn("cargoUnitID")?.setFilterValue(event.target.value) 
-          }
+          placeholder={searchPlaceholder}
+          value={(table.getColumn(searchColumn)?.getFilterValue() as string) ?? ""}
+          onChange={(event) => {
+            table.getColumn(searchColumn)?.setFilterValue(event.target.value)
+            table.setPageIndex(0)
+          }}
           className="w-48 h-auto pl-8 pr-3 py-1.5 border border-gray-300 rounded-md shadow-none text-sm placeholder:text-gray-500 focus:outline-none focus:border-transparent focus-visible:outline-solid focus-visible:ring-2"
         />
       </div>

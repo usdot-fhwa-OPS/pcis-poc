@@ -29,8 +29,11 @@
 import { v4 as uuidv4 } from "uuid";
 import { GetCommand, QueryCommand, ScanCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import {
+  assignmentKey,
   authenticate,
   createUnitAvailability,
+  heldByUnitAssignment,
+  BL_ACCEPTED,
   HttpError,
   legacyDateTime,
   sameEmail,
@@ -408,21 +411,36 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
   // Bridge: keep the old CargoUnits fields in step so today's Ongoing tabs still work. The condition re-checks, at
   // write time, what loadHeldUnits/resolveLinkedUnits checked on read: still the TC's, accepted, and on no other
   // old-model visit (this reservation's own "Pending Reservation Approval" is fine).
-  function unitBridgeUpdate(unit, reservationId, set) {
-    const values = { ":accepted": ASSIGNMENT_ACCEPTED, ":tc": unit.transopEmail, ":rid": reservationId };
+  // claimFor: for a unit the TO picks for a "Describe units" request, the requesting TC ({ email, name }). A unit they
+  // reach through its Bill of Lading assignment becomes theirs here, as a TC's own request claims it.
+  function unitBridgeUpdate(unit, reservationId, set, claimFor = null) {
+    const values = { ":accepted": ASSIGNMENT_ACCEPTED, ":rid": reservationId };
     LEGACY_VISIT_STATUSES.forEach((status, i) => (values[`:l${i}`] = status));
-    const assignments = Object.entries({ ...set, reservationId }).map(([field, value], i) => {
+    const viaBl = claimFor && !heldByUnitAssignment(unit, claimFor.email);
+    const fields = { ...set, reservationId };
+    if (viaBl) Object.assign(fields, { transopEmail: claimFor.email, assignmentStatus: ASSIGNMENT_ACCEPTED }, claimFor.name ? { transopName: claimFor.name } : {});
+    const assignments = Object.entries(fields).map(([field, value], i) => {
       values[`:v${i}`] = value;
       return `${field} = :v${i}`;
     });
+    const free = `(reservationId = :rid OR NOT (reservationStatus IN (${LEGACY_VISIT_STATUSES.map((_, i) => `:l${i}`).join(", ")})))`;
+    let condition;
+    let names;
+    if (viaBl) {
+      names = { "#tc": assignmentKey(claimFor.email), "#st": "status" };
+      values[":bl"] = BL_ACCEPTED;
+      condition = `blAssignments.#tc.#st = :bl AND ${free}`;
+    } else {
+      values[":tc"] = unit.transopEmail;
+      condition = `assignmentStatus = :accepted AND transopEmail = :tc AND ${free}`;
+    }
     return {
       Update: {
         TableName: CARGO_UNITS_TABLE,
         Key: { cargoUnitID: unit.cargoUnitID },
         UpdateExpression: `SET ${assignments.join(", ")}`,
-        ConditionExpression:
-          "assignmentStatus = :accepted AND transopEmail = :tc AND " +
-          `(reservationId = :rid OR NOT (reservationStatus IN (${LEGACY_VISIT_STATUSES.map((_, i) => `:l${i}`).join(", ")})))`,
+        ConditionExpression: condition,
+        ...(names ? { ExpressionAttributeNames: names } : {}),
         ExpressionAttributeValues: values,
       },
     };
@@ -550,9 +568,9 @@ export function createReservationReviewRoutes({ db, response, verify, now = () =
     };
     // Always write the visit's date and time: a unit that was unassigned and reassigned may have lost them.
     Object.assign(legacyFields, legacyDateTime(startForLegacy));
-    for (const unit of [...heldUnits, ...linkedUnits]) {
-      items.push(unitBridgeUpdate(unit, reservation.reservationId, legacyFields));
-    }
+    for (const unit of heldUnits) items.push(unitBridgeUpdate(unit, reservation.reservationId, legacyFields));
+    const requester = { email: reservation.requestingUserEmail, name: reservation.requestingUserName };
+    for (const unit of linkedUnits) items.push(unitBridgeUpdate(unit, reservation.reservationId, legacyFields, requester));
     return items;
   }
 
