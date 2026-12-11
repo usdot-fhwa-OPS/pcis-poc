@@ -7,10 +7,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "../../lib/utils";
 import { DataTable } from "../terminal-bookings/data-table";
-import { BADGE_SHAPE, HOLD_COLORS } from "../cargo/cargo-badge-styles";
+import { BADGE_SHAPE, CARGO_STATUS_COLORS, HOLD_COLORS } from "../cargo/cargo-badge-styles";
 import { CargoStatusBadge } from "./cargo-status-badge";
 import { BlAssignmentBadge } from "./bl-assignment-badge";
 import { AssignBillOfLadingDialog } from "./assign-bill-of-lading-dialog";
+import { BlUnitsDialog } from "./bl-units-dialog";
+import { toCargoStatus } from "../cargo/cargo-availability";
 import { BillOfLading, BlUnit, listBillsOfLading, unitStage } from "./bill-of-lading-client";
 import { NameWithEmail } from "../reservation-cargo/name-with-email";
 import { DateOverTime, VisitPickedUpCell, VisitStatusCell } from "../reservation-cargo/visit-cells";
@@ -40,6 +42,7 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string>();
   const [assigning, setAssigning] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<BillOfLading | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -78,7 +81,7 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
 
   // The dialog reads the BL from the latest list, so it shows changes made while it's open.
   const assigningBl = assigning ? bills.find((b) => b.billOfLading === assigning) ?? null : null;
-  const upcomingColumns = useMemo(() => blColumns((bl) => setAssigning(bl)), []);
+  const upcomingColumns = useMemo(() => blColumns((bl) => setAssigning(bl), setViewing), []);
 
   return (
     <>
@@ -107,11 +110,21 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
         onClose={() => setAssigning(null)}
         onChanged={load}
       />
+      <BlUnitsDialog bl={viewing} onClose={() => setViewing(null)} />
     </>
   );
 }
 
-function blColumns(onAssign: (billOfLading: string) => void): ColumnDef<BlRow>[] {
+// How many IDs a row shows before "+N more"; a Bill of Lading can have 50 or more units.
+const PREVIEW_UNITS = 3;
+
+function countBy(values: string[]) {
+  const counts = new Map<string, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return [...counts.entries()];
+}
+
+function blColumns(onAssign: (billOfLading: string) => void, onView: (bl: BillOfLading) => void): ColumnDef<BlRow>[] {
   return [
     {
       accessorKey: "billOfLading",
@@ -121,16 +134,27 @@ function blColumns(onAssign: (billOfLading: string) => void): ColumnDef<BlRow>[]
     {
       id: "cargoUnits",
       header: "Cargo Units",
-      cell: ({ row }) => (
-        <div className="grid gap-0.5">
-          {row.original.units.map((u) => (
-            <span key={u.cargoUnitID} className="whitespace-nowrap">{u.cargoUnitID}</span>
-          ))}
-          {row.original.reservedCount > 0 && (
-            <span className="text-xs text-gray-500">+{row.original.reservedCount} on a reservation</span>
-          )}
-        </div>
-      ),
+      // A count and the first few IDs; "View all" lists every unit on the BL with its status and holds.
+      cell: ({ row }) => {
+        const { units, reservedCount, bl } = row.original;
+        const shown = units.slice(0, PREVIEW_UNITS).map((u) => u.cargoUnitID);
+        const more = units.length - shown.length;
+        return (
+          <div className="grid gap-0.5 min-w-[160px]">
+            <span className="font-medium">
+              {units.length} unit{units.length === 1 ? "" : "s"} to reserve
+            </span>
+            <span className="text-xs text-gray-500">
+              {shown.join(", ")}
+              {more > 0 ? ` +${more} more` : ""}
+            </span>
+            {reservedCount > 0 && <span className="text-xs text-gray-500">{reservedCount} more on a reservation</span>}
+            <button type="button" className="w-fit text-xs text-blue-600 hover:underline" onClick={() => onView(bl)}>
+              View all {bl.units.length}
+            </button>
+          </div>
+        );
+      },
     },
     {
       id: "terminal",
@@ -140,28 +164,38 @@ function blColumns(onAssign: (billOfLading: string) => void): ColumnDef<BlRow>[]
     {
       id: "cargoStatus",
       header: "Cargo Status",
-      cell: ({ row }) => (
-        <div className="grid gap-1 justify-items-start">
-          {row.original.units.map((u) => (
-            <CargoStatusBadge key={u.cargoUnitID} status={u.containerStatus} />
-          ))}
-        </div>
-      ),
+      // One badge per status with how many units have it, e.g. "Released 40", "On-Ship 12".
+      cell: ({ row }) => {
+        const counts = countBy(row.original.units.map((u) => toCargoStatus(u.containerStatus)));
+        if (counts.length === 1) return <CargoStatusBadge status={counts[0][0]} />;
+        return (
+          <div className="flex flex-wrap gap-1 max-w-[220px]">
+            {counts.map(([status, n]) => (
+              <Badge key={status} className={cn(BADGE_SHAPE, CARGO_STATUS_COLORS[toCargoStatus(status)])}>
+                {status} {n}
+              </Badge>
+            ))}
+          </div>
+        );
+      },
     },
     {
       id: "holds",
       header: "Holds",
-      cell: ({ row }) => (
-        <div className="grid gap-1 justify-items-start">
-          {row.original.units.map((u) =>
-            u.holds.length === 0 ? (
-              <Badge key={u.cargoUnitID} className={cn(BADGE_SHAPE, HOLD_COLORS.cleared)}>Cleared</Badge>
-            ) : (
-              <Badge key={u.cargoUnitID} className={cn(BADGE_SHAPE, HOLD_COLORS.active)}>{u.holds.join(", ")}</Badge>
-            )
-          )}
-        </div>
-      ),
+      // "Cleared", or each hold with how many units have it, e.g. "customs 3".
+      cell: ({ row }) => {
+        const counts = countBy(row.original.units.flatMap((u) => u.holds));
+        if (counts.length === 0) return <Badge className={cn(BADGE_SHAPE, HOLD_COLORS.cleared)}>Cleared</Badge>;
+        return (
+          <div className="flex flex-wrap gap-1 max-w-[200px]">
+            {counts.map(([hold, n]) => (
+              <Badge key={hold} className={cn(BADGE_SHAPE, HOLD_COLORS.active)}>
+                {hold} {n}
+              </Badge>
+            ))}
+          </div>
+        );
+      },
     },
     {
       id: "arrival",

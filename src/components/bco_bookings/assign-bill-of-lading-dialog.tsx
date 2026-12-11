@@ -134,7 +134,9 @@ function AssignForm({ bl, fetchTransportationCoordinators, onClose, onChanged }:
           <dt className="text-muted-foreground">Terminal</dt>
           <dd>{bl.terminals.map((t) => t.name).join(", ") || "—"}</dd>
           <dt className="text-muted-foreground">Cargo Units</dt>
-          <dd>{bl.units.map((u) => u.cargoUnitID).join(", ")}</dd>
+          <dd>
+            {bl.units.length} ({bl.units.filter((u) => u.containerStatus === "Released" && !u.onHold).length} ready to reserve)
+          </dd>
           <dt className="text-muted-foreground">Cargo Status</dt>
           <dd>{Object.entries(statusCounts).map(([s, n]) => `${s} (${n})`).join(", ")}</dd>
           <dt className="text-muted-foreground">Holds</dt>
