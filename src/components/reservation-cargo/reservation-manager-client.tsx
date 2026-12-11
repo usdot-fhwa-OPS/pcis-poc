@@ -542,6 +542,15 @@ export type ReservationChangeRequest = {
 }
 
 export type AssignedGang = { gangId: string, name: string }
+export type VisitUnit = {
+    cargoUnitID: string,
+    weight: string | number | null,
+    weightUnit: string | null,
+    yardBlock: string | null,
+    hazmatClass: string | null,
+    bcoName: string | null,
+    bcoEmail: string | null
+}
 export type AssignedEquipmentUnit = { unitId: string, name: string, equipmentType: string }
 
 export type ActiveReservation = {
@@ -558,6 +567,9 @@ export type ActiveReservation = {
     requestingUserName: string | null,
     billOfLading: string | null,
     cargoUnitIDs: string[],
+    // Each unit's details and the BCOs' emails, for the dialogs' reservation box.
+    units?: VisitUnit[],
+    cargoOwnerEmails?: string[],
     equipment: VisitEquipment[],
     // What the TO assigned when confirming (or when accepting a change).
     gangs: AssignedGang[],

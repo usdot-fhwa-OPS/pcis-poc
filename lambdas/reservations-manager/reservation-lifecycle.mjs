@@ -301,6 +301,23 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
         reservations.map(async (r) => {
           const moves = await loadMoves(r.reservationId);
           const active = ACTIVE_STATUSES.includes(r.status);
+          // Each cargo unit's details for the dialogs' reservation box (as on the Requested tab).
+          const units = await Promise.all(
+            moves
+              .filter((m) => !isDescribedMove(m))
+              .map(async (m) => {
+                const { Item: unit = {} } = await db.send(new GetCommand({ TableName: CARGO_UNITS_TABLE, Key: { cargoUnitID: m.cargoUnitID } }));
+                return {
+                  cargoUnitID: m.cargoUnitID,
+                  weight: unit.weight ?? null,
+                  weightUnit: unit.weightUnit ?? null,
+                  yardBlock: unit.yardBlock ?? null,
+                  hazmatClass: unit.hazmatClass ?? null,
+                  bcoName: unit.bcoName ?? null,
+                  bcoEmail: unit.bcoEmail ?? null,
+                };
+              })
+          );
           const labels = byTerminal[r.terminalId]?.labels ?? {};
           let changeRequest = r.changeRequest ?? null;
           if (changeRequest?.startAt && changeRequest.endAt && isOperator && active) {
@@ -322,6 +339,8 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
             requestingUserName: r.requestingUserName ?? null,
             billOfLading: r.billOfLading || [...new Set(moves.map((m) => m.billOfLading).filter(Boolean))].join(", ") || null,
             cargoUnitIDs: moves.filter((m) => !isDescribedMove(m)).map((m) => m.cargoUnitID),
+            units,
+            cargoOwnerEmails: r.cargoOwnerEmails ?? [],
             equipment: visitEquipmentTypes(r, moves).map((equipmentType) => ({ equipmentType, label: labels[equipmentType] || equipmentType })),
             gangs: r.gangs ?? [],
             equipmentUnits: r.equipmentUnits ?? [],

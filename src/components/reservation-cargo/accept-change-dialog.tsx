@@ -7,6 +7,7 @@ import { ActiveReservation, EquipmentUnitOption, GangOption, reviewReservationCh
 import { GangMultiSelect } from "./gang-select";
 import { EquipmentUnitSelect } from "./equipment-unit-select";
 import { formatReservationTime, unitsCoverEquipment } from "./reservation-format";
+import { VisitSummary } from "./review-request-summary";
 
 type AcceptChangeDialogProps = {
   // A confirmed visit with a change waiting (visit.changeRequest).
@@ -93,6 +94,8 @@ function AcceptChangeForm({ visit, gangs, equipmentUnits, onClose, onDone }: { v
             {change.overtimeAccepted ? ", with the overtime charges the Transportation Coordinator accepted" : ""}.
           </p>
         </div>
+
+        <VisitSummary visit={visit} showChange />
 
         {(lostGangs.length > 0 || lostUnits.length > 0) && (
           <div className="flex gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-900">

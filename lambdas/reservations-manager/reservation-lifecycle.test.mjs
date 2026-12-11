@@ -160,6 +160,8 @@ describe("listActiveReservations", () => {
     assert.equal(byId.R2.requiresOutcome, true, "R2's slot is over");
     assert.equal(byId.R1.requiresOutcome, false);
     assert.deepEqual(byId.R1.cargoUnitIDs, ["CU-1", "CU-2"]);
+    assert.deepEqual(byId.R1.units.map((u) => u.cargoUnitID), ["CU-1", "CU-2"], "unit details for the dialogs");
+    assert.deepEqual(byId.R1.cargoOwnerEmails, ["bco@example.com"]);
     assert.deepEqual(byId.R3.closedNote, { status: "DENIED", note: "Crane out of service", at: "2026-11-17T12:00:00.000Z", byRole: "TERMINAL_OPERATOR" });
   });
 

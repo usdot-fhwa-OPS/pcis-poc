@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
@@ -17,6 +17,7 @@ import {
   ReservationOutcome,
 } from "./reservation-manager-client";
 import { formatReservationTime } from "./reservation-format";
+import { VisitSummary } from "./review-request-summary";
 
 const MAX_NOTE_LENGTH = 500;
 const MAX_DURATION_MINS = 1440;
@@ -44,7 +45,7 @@ type RecordOutcomeDialogProps = {
 export function RecordOutcomeDialog({ visit, onClose, onDone }: RecordOutcomeDialogProps) {
   return (
     <Dialog open={visit !== null} onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
-      <DialogContent className="sm:max-w-[520px] text-left max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto]">
+      <DialogContent className="sm:max-w-lg gap-6 p-0 text-left max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto]">
         {visit && <OutcomeForm key={visit.reservationId} visit={visit} onClose={onClose} onDone={onDone} />}
       </DialogContent>
     </Dialog>
@@ -108,17 +109,14 @@ function OutcomeForm({ visit, onClose, onDone }: { visit: ActiveReservation } & 
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="text-lg font-semibold">Update Reservation {visit.confirmationCode}</DialogTitle>
-        <DialogDescription className="text-xs leading-5">
-          {formatReservationTime(visit.startAt)} for {visit.durationMins} minutes · {visit.cargoUnitIDs.length} cargo unit
-          {visit.cargoUnitIDs.length === 1 ? "" : "s"} ({visit.cargoUnitIDs.join(", ")}) ·{" "}
-          {visit.requestingUserName || visit.requestingUserEmail}
-          {visit.overtimeAccepted ? " · Overtime" : ""}
-        </DialogDescription>
+      <DialogHeader className="flex flex-row items-center gap-0 min-h-[53px] p-4 border-b">
+        <DialogTitle className="text-lg">Record Outcome</DialogTitle>
       </DialogHeader>
 
-      <div className="grid gap-4 py-2 min-h-0 overflow-y-auto">
+      {/* px-4 leaves room for the fields' focus rings, which the scroll area would otherwise cut off at the sides. */}
+      <div className="px-4 pb-2 grid gap-4 min-h-0 overflow-y-auto">
+        <VisitSummary visit={visit} />
+
         {visit.changeRequest && (
           <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
             The Transportation Coordinator asked to move this visit to {formatReservationTime(visit.changeRequest.startAt)}
@@ -132,7 +130,7 @@ function OutcomeForm({ visit, onClose, onDone }: { visit: ActiveReservation } & 
             Outcome <span className="text-red-600">*</span>
           </Label>
           <Select value={outcome || undefined} onValueChange={(v) => setOutcome(v as ReservationOutcome)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger className="w-full focus:ring-0 focus-visible:ring-0">
               <SelectValue placeholder="Select an outcome" />
             </SelectTrigger>
             <SelectContent>
@@ -200,7 +198,7 @@ function OutcomeForm({ visit, onClose, onDone }: { visit: ActiveReservation } & 
         )}
       </div>
 
-      <DialogFooter>
+      <DialogFooter className="mx-0 mb-0">
         <Button variant="outline" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
         <Button onClick={handleSave} disabled={!canSave}>
           {isSubmitting ? "Saving…" : isReschedule ? "Reschedule" : "Save"}

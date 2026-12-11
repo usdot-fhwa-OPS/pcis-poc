@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { DENY_REASONS, OTHER_REASON_CODE } from "./deny-reasons";
 import { ActiveReservation, reviewReservationChange } from "./reservation-manager-client";
 import { formatReservationTime } from "./reservation-format";
+import { VisitSummary } from "./review-request-summary";
 
 const MAX_REASON_LENGTH = 500;
 
@@ -70,7 +71,8 @@ export function DenyChangeDialog({ visit, onClose, onDone }: DenyChangeDialogPro
                 <p>It stays booked for {formatReservationTime(visit.startAt)}.</p>
               </div>
             </div>
-            <div className="grid gap-2">
+            <VisitSummary visit={visit} showChange />
+            <div className="grid gap-2 pb-2">
               <Label htmlFor="deny-change-reason-code" className="text-sm font-semibold">
                 Reason <span className="text-red-600">*</span>
               </Label>

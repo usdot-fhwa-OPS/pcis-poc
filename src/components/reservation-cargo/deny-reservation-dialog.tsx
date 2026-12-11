@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { DENY_REASONS, OTHER_REASON_CODE } from "./deny-reasons";
 import { denyReservation, ReservationForReview } from "./reservation-manager-client";
 import { cargoUnitsLabel, formatReservationTime } from "./reservation-format";
+import { ReviewRequestSummary } from "./review-request-summary";
 
 const MAX_REASON_LENGTH = 500;
 
@@ -74,7 +75,8 @@ export function DenyReservationDialog({ reservation, onClose, onDone }: DenyRese
                 </p>
               </div>
             </div>
-            <div className="grid gap-2">
+            <ReviewRequestSummary reservation={reservation} />
+            <div className="grid gap-2 pb-2">
               <Label htmlFor="deny-reason-code" className="text-sm font-semibold">
                 Reason <span className="text-red-600">*</span>
               </Label>
