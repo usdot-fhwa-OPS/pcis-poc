@@ -389,7 +389,7 @@ describe("acceptReservation: 'Describe units' requests", () => {
       assert.equal(db.tables.Reservations.get("R3").status, "REQUESTED");
     }
     const { db, routes } = setup();
-    db.put("Reservations", { reservationId: "R9", confirmationCode: "PCIS-9999-9999", status: "CONFIRMED" });
+    db.put("Reservations", { reservationId: "R9", confirmationCode: "PCIS-9999-9999", status: "CONFIRMED", requestingUserEmail: "tc@example.com" });
     db.put("ReservationMoves", { moveId: "M9", reservationId: "R9", cargoUnitID: "CU-7A" });
     const res = await routes.acceptReservation(post({ reservationId: "R3", gangIds: GANGS, cargoUnitIDs: ["CU-7A", "CU-7B"] }));
     assert.equal(res.statusCode, 409);

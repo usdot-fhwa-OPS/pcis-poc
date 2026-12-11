@@ -46,6 +46,8 @@ export type BlUnit = {
   reservationDate: string | null;
   reservationTime: string | null;
   resPickupDate: string | null;
+  // TC view only: another Transportation Coordinator on this BL reserved it (who, and the reservation, are hidden).
+  reservedByOther?: boolean;
 };
 
 export type BillOfLading = {
@@ -115,7 +117,9 @@ export const PICKED_UP_STATUS = "Picked Up";
 const HOLDING_STATUSES = ["REQUESTED", "CONFIRMED", "IN_PROGRESS", "LATE", "CHANGE_REQUESTED"];
 
 // Where a unit is in the BCO's lists: still to be reserved (Upcoming), on a visit (Ongoing), or picked up (Completed).
-export function unitStage(unit: BlUnit): "upcoming" | "ongoing" | "completed" {
+// For a Transportation Coordinator, a unit another TC reserved is "other": in none of their lists, only counted.
+export function unitStage(unit: BlUnit): "upcoming" | "ongoing" | "completed" | "other" {
+  if (unit.reservedByOther) return "other";
   if (unit.reservation?.status === "COMPLETED" || unit.reservationStatus === PICKED_UP_STATUS) return "completed";
   if (unit.reservation && HOLDING_STATUSES.includes(unit.reservation.status)) return "ongoing";
   if (unit.reservationStatus && ON_VISIT_STATUSES.includes(unit.reservationStatus)) return "ongoing";

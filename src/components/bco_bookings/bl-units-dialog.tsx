@@ -85,7 +85,9 @@ function UnitsList({ bl }: { bl: BillOfLading }) {
                     <TableCell>{u.yardBlock ?? "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{u.weight !== null && u.weight !== "" ? `${u.weight}${u.weightUnit ? ` ${u.weightUnit}` : ""}` : "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">
-                      {u.reservation ? (
+                      {u.reservedByOther ? (
+                        <span className="text-xs text-gray-500">Another Transportation Coordinator</span>
+                      ) : u.reservation ? (
                         <span>
                           {u.reservation.confirmationCode}
                           <span className="block text-xs text-gray-500">{STAGE_LABEL[unitStage(u)]}</span>
@@ -105,4 +107,4 @@ function UnitsList({ bl }: { bl: BillOfLading }) {
   );
 }
 
-const STAGE_LABEL = { upcoming: "Ended", ongoing: "Ongoing", completed: "Picked up" } as const;
+const STAGE_LABEL = { upcoming: "Ended", ongoing: "Ongoing", completed: "Picked up", other: "" } as const;

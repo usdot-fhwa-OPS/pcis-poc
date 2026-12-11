@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Info } from "lucide-react";
+import { CalendarPlus, Info } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -37,7 +37,13 @@ export type ReservePickupCargoUnit = {
 };
 
 type ReservePickupDialogProps = {
-  cargoUnit: ReservePickupCargoUnit;
+  // Either a cargo unit (its Bill of Lading's units are offered), or a Bill of Lading assigned to the TC.
+  cargoUnit?: ReservePickupCargoUnit;
+  billOfLading?: string;
+  // Shown in the header for a Bill of Lading.
+  bco?: { name: string | null; email: string | null };
+  // Why the Reserve button is disabled (e.g. no unit on the BL is ready); null or undefined when it isn't.
+  disabledReason?: string | null;
   // Called after a successful request; the parent shows the confirmation and refreshes the table.
   onRequested?: (details: ReservationConfirmationDetails) => void;
 };
@@ -56,7 +62,7 @@ function unitDetails(unit: ReservableCargoUnit) {
 
 // The TC requests one pickup visit: either known cargo units on one Bill of Lading ("Select Units"), or a number
 // of units on that BL described in free text ("Describe Units"), which the terminal picks at review.
-export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDialogProps) {
+export function ReservePickupDialog({ cargoUnit, billOfLading, bco, disabledReason, onRequested }: ReservePickupDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [tab, setTab] = useState<UnitTab>("select");
   const [reservable, setReservable] = useState<ReservableCargoUnits | undefined>();
@@ -75,22 +81,36 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
   const [loadError, setLoadError] = useState<string | undefined>();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [unitSearch, setUnitSearch] = useState("");
+  const targetKey = billOfLading ?? cargoUnit?.cargoUnitID ?? "";
   // Only Released cargo can be reserved (On-Ship, Discharged, In-Yard and Undergoing Inspection can't).
-  const notReleased = cargoUnit.containerStatus !== "Released";
+  const blockedReason =
+    disabledReason ??
+    (cargoUnit && !billOfLading && cargoUnit.containerStatus !== "Released"
+      ? `Not released yet (${cargoUnit.containerStatus || "On-Ship"}). It can be reserved once the terminal releases it.`
+      : null);
 
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
     setIsLoading(true);
     setLoadError(undefined);
-    Promise.all([listReservableCargoUnits(cargoUnit.cargoUnitID), listBookingOptions({ cargoUnitID: cargoUnit.cargoUnitID })])
+    const load = async () => {
+      const units = await listReservableCargoUnits(billOfLading ? { billOfLading } : cargoUnit!.cargoUnitID);
+      // The terminal's equipment and hours: from the unit, or (for a BL) the terminal its units are at.
+      const booking = await listBookingOptions(
+        billOfLading && units.terminalId ? { terminalId: units.terminalId } : { cargoUnitID: units.cargoUnitID }
+      );
+      return [units, booking] as const;
+    };
+    load()
       .then(([units, booking]) => {
         if (cancelled) return;
         setReservable(units);
         setEquipmentOptions(booking.items);
         setSchedule(booking.schedule);
         // Start with the unit the TC clicked Reserve on, if it can go.
-        const anchor = units.units.find((u) => u.cargoUnitID === cargoUnit.cargoUnitID);
+        const anchor = cargoUnit && units.units.find((u) => u.cargoUnitID === cargoUnit.cargoUnitID);
         setSelectedIDs(anchor?.available && units.availableCount > 0 ? [anchor.cargoUnitID] : []);
       })
       .catch((error: Error) => {
@@ -102,7 +122,8 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
     return () => {
       cancelled = true;
     };
-  }, [isOpen, cargoUnit.cargoUnitID]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, targetKey]);
 
   const maxUnits = Math.min(reservable?.availableCount ?? 0, MAX_UNITS);
   const canDescribe = Boolean(reservable?.billOfLading) && maxUnits > 0;
@@ -113,6 +134,13 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
   const canSubmit = Boolean(requestedStart && selectedEquipment && unitsChosen) && !isSubmitting;
 
   const availableUnits = useMemo(() => reservable?.units.filter((u) => u.available) ?? [], [reservable]);
+  // Ready units first; a Bill of Lading can have 50+ units, so a long list gets a search box.
+  const listedUnits = useMemo(() => {
+    const q = unitSearch.trim().toLowerCase();
+    return [...(reservable?.units ?? [])]
+      .sort((a, b) => Number(b.available) - Number(a.available))
+      .filter((u) => !q || [u.cargoUnitID, u.yardBlock, u.reason].some((v) => v?.toLowerCase().includes(q)));
+  }, [reservable, unitSearch]);
 
   function reset() {
     setTab("select");
@@ -124,6 +152,7 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
     setEquipmentType(undefined);
     setSchedule(undefined);
     setLoadError(undefined);
+    setUnitSearch("");
   }
 
   function handleOpenChange(open: boolean) {
@@ -148,7 +177,7 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
         : {
             ...base,
             describedUnits: {
-              cargoUnitID: cargoUnit.cargoUnitID,
+              cargoUnitID: reservable?.cargoUnitID ?? cargoUnit!.cargoUnitID,
               quantity: quantityNumber,
               description: description.trim() || undefined,
             },
@@ -186,14 +215,15 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
         <Tooltip delayDuration={300}>
           <TooltipTrigger asChild>
             <span>
-              <Button variant="outline" onClick={() => setIsOpen(true)} disabled={notReleased}>
+              <Button size={billOfLading ? "sm" : "default"} variant="outline" onClick={() => setIsOpen(true)} disabled={Boolean(blockedReason)}>
+                <CalendarPlus className="inline-block h-4 w-4" />
                 Reserve
               </Button>
             </span>
           </TooltipTrigger>
-          {notReleased && (
+          {blockedReason && (
             <TooltipContent>
-              <p>Not released yet ({cargoUnit.containerStatus || "On-Ship"}). It can be reserved once the terminal releases it.</p>
+              <p className="max-w-[260px]">{blockedReason}</p>
             </TooltipContent>
           )}
         </Tooltip>
@@ -207,9 +237,19 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold">Reserve Cargo Unit Pickup</DialogTitle>
             <DialogDescription className="text-xs leading-5">
-              {`Vessel ID: ${cargoUnit.vesselID ?? "—"} | Origin: ${cargoUnit.origin ?? "—"} | Bill of Lading: ${reservable?.billOfLading ?? "—"}`}
-              <br />
-              {`BCO: ${cargoUnit.bcoName ?? "—"} | BCO Email: ${cargoUnit.bcoEmail ?? "—"}`}
+              {cargoUnit && !billOfLading ? (
+                <>
+                  {`Vessel ID: ${cargoUnit.vesselID ?? "—"} | Origin: ${cargoUnit.origin ?? "—"} | Bill of Lading: ${reservable?.billOfLading ?? "—"}`}
+                  <br />
+                  {`BCO: ${cargoUnit.bcoName ?? "—"} | BCO Email: ${cargoUnit.bcoEmail ?? "—"}`}
+                </>
+              ) : (
+                <>
+                  {`Bill of Lading: ${billOfLading}`}
+                  <br />
+                  {`BCO: ${bco?.name ?? "—"}${bco?.email ? ` | ${bco.email}` : ""}`}
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
 
@@ -233,31 +273,53 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
                       ? "Choose the cargo units on this Bill of Lading to pick up in one visit."
                       : "This cargo unit has no Bill of Lading, so it's reserved on its own."}
                   </p>
-                  <div className="max-h-56 overflow-y-auto rounded-md border divide-y">
-                    {reservable.units.map((unit) => {
-                      const checked = selectedIDs.includes(unit.cargoUnitID);
-                      const atLimit = !checked && selectedIDs.length >= maxUnits;
-                      const details = unitDetails(unit);
-                      return (
-                        <label
-                          key={unit.cargoUnitID}
-                          className={`flex items-start gap-3 px-3 py-2 text-sm ${unit.available && !atLimit ? "cursor-pointer" : "opacity-60"}`}
-                        >
-                          <Checkbox
-                            className="mt-0.5"
-                            checked={checked}
-                            disabled={!unit.available || atLimit}
-                            onCheckedChange={(value) => toggleUnit(unit.cargoUnitID, value === true)}
-                          />
-                          <span className="grid gap-0.5">
-                            <span className="font-medium">{unit.cargoUnitID}</span>
-                            {details && <span className="text-xs text-muted-foreground">{details}</span>}
-                            {!unit.available && unit.reason && <span className="text-xs text-amber-700">{unit.reason}</span>}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                  {reservable.units.length > 8 && (
+                    <Input
+                      placeholder="Search unit ID, yard or reason"
+                      value={unitSearch}
+                      onChange={(e) => setUnitSearch(e.target.value)}
+                      className="h-8 text-sm"
+                    />
+                  )}
+                  <TooltipProvider>
+                    <div className="max-h-56 overflow-y-auto rounded-md border divide-y">
+                      {listedUnits.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">No units match.</p>}
+                      {listedUnits.map((unit) => {
+                        const checked = selectedIDs.includes(unit.cargoUnitID);
+                        const atLimit = !checked && selectedIDs.length >= maxUnits;
+                        const details = unitDetails(unit);
+                        const why = !unit.available ? unitReasonText(unit.reason) : atLimit ? `At most ${maxUnits} units fit on one visit.` : null;
+                        const row = (
+                          <label
+                            key={unit.cargoUnitID}
+                            className={`flex items-start gap-3 px-3 py-2 text-sm ${!why ? "cursor-pointer" : "opacity-60"}`}
+                          >
+                            <Checkbox
+                              className="mt-0.5"
+                              checked={checked}
+                              disabled={Boolean(why)}
+                              onCheckedChange={(value) => toggleUnit(unit.cargoUnitID, value === true)}
+                            />
+                            <span className="grid gap-0.5">
+                              <span className="font-medium">{unit.cargoUnitID}</span>
+                              {details && <span className="text-xs text-muted-foreground">{details}</span>}
+                              {!unit.available && unit.reason && <span className="text-xs text-amber-700">{unit.reason}</span>}
+                            </span>
+                          </label>
+                        );
+                        if (!why) return row;
+                        // A disabled unit says why on hover (released, holds, someone else's reservation...).
+                        return (
+                          <Tooltip key={unit.cargoUnitID} delayDuration={200}>
+                            <TooltipTrigger asChild>{row}</TooltipTrigger>
+                            <TooltipContent side="left">
+                              <p className="max-w-[240px]">{why}</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        );
+                      })}
+                    </div>
+                  </TooltipProvider>
                   <p className="text-xs text-muted-foreground">
                     {selectedIDs.length} of {availableUnits.length} available unit{availableUnits.length === 1 ? "" : "s"} selected
                   </p>
@@ -383,4 +445,15 @@ export function ReservePickupDialog({ cargoUnit, onRequested }: ReservePickupDia
 function formatScheduleDate(date: string) {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric" });
+}
+
+// The tooltip for a unit that can't be picked, from the server's reason.
+function unitReasonText(reason: string | null) {
+  if (!reason) return "This unit can't be reserved right now.";
+  if (reason === "Not released yet") return "Not released yet. It can be reserved once the terminal releases it.";
+  if (reason === "On hold") return "On hold. It can be reserved once its holds are cleared.";
+  if (reason === "Assignment not accepted yet") return "Accept the Bill of Lading assignment first.";
+  if (reason.startsWith("Already reserved")) return `You've already reserved this unit${reason.slice("Already reserved".length)}.`;
+  if (reason === "Reserved by another Transportation Coordinator") return "Another Transportation Coordinator has reserved this unit.";
+  return `${reason}.`;
 }

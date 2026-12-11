@@ -345,7 +345,7 @@ describe("listReservableCargoUnits", () => {
 
   test("a unit already on a visit shows its confirmation code as the reason", async () => {
     const { db, routes } = setup();
-    db.put("Reservations", { reservationId: "R0", confirmationCode: "PCIS-AAAA-BBBB", status: "CONFIRMED" });
+    db.put("Reservations", { reservationId: "R0", confirmationCode: "PCIS-AAAA-BBBB", status: "CONFIRMED", requestingUserEmail: "tc@example.com" });
     db.put("ReservationMoves", { moveId: "M0", reservationId: "R0", cargoUnitID: "HLCU-2" });
     const res = await list(routes);
     assert.equal(res.body.units.find((u) => u.cargoUnitID === "HLCU-2").reason, "Already reserved (PCIS-AAAA-BBBB)");
@@ -598,6 +598,14 @@ describe("Bill of Lading assignments (shared by several TCs)", () => {
       createEvent({ preferredStartAt: "2026-11-20T14:00:00.000Z", equipmentType: "FORKLIFT", cargoUnitIDs: ["BL2-1"] })
     );
     assert.equal(res.statusCode, 409);
-    assert.match(res.body.message, /Already reserved/);
+    assert.match(res.body.message, /Reserved by another Transportation Coordinator/);
+  });
+
+  test("the Reserve list says a unit is another TC's without naming the reservation", async () => {
+    const ctx = shared();
+    ctx.db.put("Reservations", { reservationId: "RJ", confirmationCode: "PCIS-JANE-0001", status: "CONFIRMED", requestingUserEmail: "jane@example.com" });
+    ctx.db.put("ReservationMoves", { moveId: "MJ", reservationId: "RJ", cargoUnitID: "BL2-1" });
+    const res = await ctx.routes.listReservableCargoUnits(authed({ queryStringParameters: { billOfLading: "BL-2" } }));
+    assert.equal(res.body.units.find((u) => u.cargoUnitID === "BL2-1").reason, "Reserved by another Transportation Coordinator");
   });
 });

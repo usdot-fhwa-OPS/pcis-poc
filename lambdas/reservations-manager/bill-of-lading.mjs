@@ -59,6 +59,30 @@ function activeHoldNames(holds) {
 
 const orNull = (v) => (v === undefined || v === "" ? null : v);
 
+const ON_VISIT = ["Pending Reservation Approval", "Pending Pick Up", "Late for Pick Up", "Picked Up"];
+
+// What a viewer may see of a unit. A TC sharing a Bill of Lading sees that another TC reserved a unit, but not who
+// or the reservation itself; the BCO sees everything.
+function viewFor(user, unit) {
+  if (user.role === BCO_ROLE) return { ...unit, reservedByOther: false };
+  const heldByOther = unit.reservation
+    ? !sameEmail(unit.reservation.requestingUserEmail, user.email)
+    : ON_VISIT.includes(unit.reservationStatus) && !sameEmail(unit.transopEmail, user.email);
+  if (!heldByOther) return { ...unit, reservedByOther: false };
+  return {
+    ...unit,
+    reservedByOther: true,
+    transopName: null,
+    transopEmail: null,
+    reservationId: null,
+    reservation: null,
+    reservationStatus: null,
+    reservationDate: null,
+    reservationTime: null,
+    resPickupDate: null,
+  };
+}
+
 function parseBody(event) {
   try {
     return typeof event.body === "string" ? JSON.parse(event.body || "{}") : event.body || {};
@@ -190,7 +214,9 @@ export function createBillOfLadingRoutes({ db, response, verify, now = () => new
       if (user.role === BCO_ROLE) {
         units = await scanUnits("bcoEmail = :me", undefined, { ":me": user.email });
       } else if (isTransportationCoordinator(user.role)) {
-        units = await scanUnits("attribute_exists(blAssignments.#me)", { "#me": assignmentKey(user.email) }, undefined);
+        // The BLs assigned to them, plus any unit they hold the old way or through a reservation (e.g. after being
+        // taken off its BL, their reserved units stay theirs).
+        units = await scanUnits("attribute_exists(blAssignments.#me) OR transopEmail = :me", { "#me": assignmentKey(user.email) }, { ":me": user.email });
       } else {
         throw new HttpError(403, "Only BCOs and Transportation Coordinators have Bills of Lading.");
       }
@@ -236,7 +262,7 @@ export function createBillOfLadingRoutes({ db, response, verify, now = () => new
           bcoEmail: orNull(first.bcoEmail),
           // A TC sees only their own assignment; the BCO sees everyone's.
           assignments: mine ? assignmentList({ [user.email]: mine }) : user.role === BCO_ROLE ? assignmentList(map) : [],
-          units: list.map((u) => ({
+          units: list.map((u) => viewFor(user, {
             cargoUnitID: u.cargoUnitID,
             containerStatus: u.containerStatus || "On-Ship",
             holds: activeHoldNames(u.holds),

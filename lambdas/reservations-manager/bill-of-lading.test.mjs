@@ -37,7 +37,7 @@ class FakeDb {
         const items = [...this.units.values()].filter((u) =>
           input.FilterExpression === "bcoEmail = :me"
             ? u.bcoEmail === input.ExpressionAttributeValues[":me"]
-            : Boolean(u.blAssignments?.[input.ExpressionAttributeNames["#me"]])
+            : Boolean(u.blAssignments?.[input.ExpressionAttributeNames["#me"]]) || u.transopEmail === input.ExpressionAttributeValues[":me"]
         );
         return { Items: structuredClone(items) };
       }
@@ -206,6 +206,36 @@ describe("listBillsOfLading", () => {
     const r = await tc.listBillsOfLading(get());
     assert.deepEqual(r.body.items.map((i) => i.billOfLading), ["BL-1"]);
     assert.deepEqual(r.body.items[0].assignments.map((a) => a.email), ["tc@example.com"]);
+  });
+
+  test("a TC sees that a unit is reserved by another TC, but not who or which reservation", async () => {
+    const { db, routes } = setup();
+    await routes.assignBillOfLading(post({ billOfLading: "BL-1", transopEmails: ["tc@example.com", "jane@example.com"] }));
+    Object.assign(db.units.get("U-1"), { reservationId: "R1", transopEmail: "jane@example.com", transopName: "Jane Doe", reservationStatus: "Pending Pick Up" });
+    Object.assign(db.units.get("U-2"), { reservationId: "R2", transopEmail: "tc@example.com", reservationStatus: "Pending Reservation Approval" });
+    db.reservations = new Map([
+      ["R1", { reservationId: "R1", confirmationCode: "PCIS-JANE-0001", status: "CONFIRMED", requestingUserEmail: "jane@example.com" }],
+      ["R2", { reservationId: "R2", confirmationCode: "PCIS-TESS-0002", status: "REQUESTED", requestingUserEmail: "tc@example.com" }],
+    ]);
+    const { routes: tc } = setup(TC, db);
+    const units = (await tc.listBillsOfLading(get())).body.items[0].units;
+    const [u1, u2] = units;
+    assert.equal(u1.reservedByOther, true);
+    assert.equal(u1.reservation, null);
+    assert.equal(u1.transopEmail, null);
+    assert.equal(u2.reservedByOther, false);
+    assert.equal(u2.reservation.confirmationCode, "PCIS-TESS-0002");
+    // The BCO still sees both.
+    const bcoUnits = (await routes.listBillsOfLading(get())).body.items.find((i) => i.billOfLading === "BL-1").units;
+    assert.equal(bcoUnits[0].reservation.confirmationCode, "PCIS-JANE-0001");
+  });
+
+  test("a TC taken off a BL still sees the units they reserved", async () => {
+    const { db } = setup();
+    Object.assign(db.units.get("U-3"), { transopEmail: "tc@example.com", reservationStatus: "Pending Pick Up" });
+    const { routes: tc } = setup(TC, db);
+    const items = (await tc.listBillsOfLading(get())).body.items;
+    assert.deepEqual(items.map((i) => [i.billOfLading, i.units.map((u) => u.cargoUnitID), i.assignments.length]), [["BL-1", ["U-3"], 0]]);
   });
 
   test("other roles get 403", async () => {

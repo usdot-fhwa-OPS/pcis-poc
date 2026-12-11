@@ -238,6 +238,8 @@ export function isUsableEquipment(record) {
   );
 }
 
+export const RESERVED_BY_OTHER = "Reserved by another Transportation Coordinator";
+
 // Why this cargo unit can't go on a TC's visit at this terminal right now, or null if it can.
 // (Whether another reservation already holds it is checked separately, since that needs a query.)
 // A TC may use a unit assigned to them the old way (unit by unit) or through its Bill of Lading.
@@ -245,7 +247,10 @@ export function unitBlocker(unit, user, terminalId) {
   const byBl = blAssignmentFor(unit, user.email);
   if (!sameEmail(unit.transopEmail, user.email) && !byBl) return "Not assigned to you";
   if (!heldByUnitAssignment(unit, user.email) && byBl?.status !== BL_ACCEPTED) return "Assignment not accepted yet";
-  if (LEGACY_VISIT_STATUSES.includes(unit.reservationStatus)) return "Already reserved";
+  if (LEGACY_VISIT_STATUSES.includes(unit.reservationStatus)) {
+    // On a shared Bill of Lading, another TC's reservation is theirs: say so without naming it.
+    return sameEmail(unit.transopEmail, user.email) ? "Already reserved" : RESERVED_BY_OTHER;
+  }
   if (!isReleased(unit)) return "Not released yet";
   if (hasActiveHolds(unit.holds)) return "On hold";
   if (!unit.terminalID) return "No terminal";
@@ -258,6 +263,7 @@ export const BLOCKER_STATUS = {
   "Not assigned to you": 403,
   "Assignment not accepted yet": 409,
   "Already reserved": 409,
+  "Reserved by another Transportation Coordinator": 409,
   "Not released yet": 422,
   "On hold": 422,
   "No terminal": 422,
@@ -386,7 +392,9 @@ export function createUnitAvailability(db) {
         let reason = unitBlocker(unit, user, terminalId);
         if (!reason) {
           const holding = await findHoldingReservation(unit.cargoUnitID);
-          if (holding) reason = `Already reserved (${holding.confirmationCode})`;
+          if (holding) {
+            reason = sameEmail(holding.requestingUserEmail, user.email) ? `Already reserved (${holding.confirmationCode})` : RESERVED_BY_OTHER;
+          }
         }
         return { unit, reason };
       })

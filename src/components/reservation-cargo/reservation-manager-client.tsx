@@ -338,8 +338,10 @@ export const listBookingOptions = async (target: { cargoUnitID: string } | { ter
     return (await readJsonOrThrow(response)) as BookingOptions;
 }
 
-export const listReservableCargoUnits = async (cargoUnitID: string): Promise<ReservableCargoUnits> => {
-    const response = await fetch(`${RESERVATIONS_API}/listReservableCargoUnits?cargoUnitID=${encodeURIComponent(cargoUnitID)}`, {
+// The TC's units on a Bill of Lading: from one of its cargo units, or (for a BL assigned to them) the BL itself.
+export const listReservableCargoUnits = async (target: string | { billOfLading: string }): Promise<ReservableCargoUnits> => {
+    const query = typeof target === "string" ? `cargoUnitID=${encodeURIComponent(target)}` : `billOfLading=${encodeURIComponent(target.billOfLading)}`;
+    const response = await fetch(`${RESERVATIONS_API}/listReservableCargoUnits?${query}`, {
         method: 'GET',
         headers: await idTokenHeaders()
     });
