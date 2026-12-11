@@ -18,6 +18,7 @@
 
 import { QueryCommand, ScanCommand, TransactWriteCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
 import {
+  activeHoldNames,
   assignmentKey,
   authenticate,
   hasActiveHolds,
@@ -50,12 +51,6 @@ export function currentAssignments(units) {
   return { version: Math.max(best.version, 0), map: { ...best.map } };
 }
 
-function activeHoldNames(holds) {
-  if (!holds) return [];
-  if (Array.isArray(holds)) return holds.filter(Boolean).map(String);
-  if (typeof holds === "object") return Object.entries(holds).filter(([, on]) => Boolean(on)).map(([name]) => name);
-  return holds ? [String(holds)] : [];
-}
 
 const orNull = (v) => (v === undefined || v === "" ? null : v);
 

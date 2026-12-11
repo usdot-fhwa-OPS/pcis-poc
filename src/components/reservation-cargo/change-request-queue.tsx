@@ -9,6 +9,7 @@ import { AcceptChangeDialog } from "./accept-change-dialog";
 import { DenyChangeDialog } from "./deny-change-dialog";
 import { ActiveReservation } from "./reservation-manager-client";
 import { formatReservationTime } from "./reservation-format";
+import { CargoUnitsDialog, CargoUnitsSummary } from "./cargo-units-dialog";
 
 type ChangeAction = { type: "accept" | "deny"; visit: ActiveReservation };
 
@@ -48,6 +49,8 @@ function toRow(visit: ActiveReservation): ChangeRow {
 export function ChangeRequestQueue() {
   const ctx = useActiveReservations();
   const [action, setAction] = useState<ChangeAction | null>(null);
+  // "View all" keeps the visit's ID and reads the latest copy, so the list updates live.
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const items = ctx?.items;
   const refresh = ctx?.refresh;
 
@@ -63,7 +66,13 @@ export function ChangeRequestQueue() {
     () => [
       { accessorKey: "billOfLading", header: "Bill of Lading" },
       { accessorKey: "confirmationCode", header: "Confirmation Code" },
-      { accessorKey: "cargoUnitID", header: "Cargo Units" },
+      {
+        accessorKey: "cargoUnitID",
+        header: "Cargo Units",
+        cell: ({ row }) => (
+          <CargoUnitsSummary ids={row.original.visit.cargoUnitIDs} onView={() => setViewingId(row.original.visit.reservationId)} />
+        ),
+      },
       {
         accessorKey: "transopName",
         header: "Transportation Coordinator",
@@ -119,7 +128,12 @@ export function ChangeRequestQueue() {
     []
   );
 
-  const terminalId = action?.visit.terminalId ?? "";
+  // The latest copy of the open dialog's visit, so live updates show while it's open.
+  const latest = action ? (items ?? []).find((v) => v.reservationId === action.visit.reservationId) : undefined;
+  // If someone else answered it meanwhile, keep the copy (saving then says it was already answered).
+  const current = action ? (latest?.changeRequest ? latest : action.visit) : null;
+  const terminalId = current?.terminalId ?? "";
+  const viewing = viewingId ? (items ?? []).find((v) => v.reservationId === viewingId) ?? null : null;
 
   return (
     <>
@@ -127,13 +141,31 @@ export function ChangeRequestQueue() {
       <DataTable columns={columns} data={rows} />
 
       <AcceptChangeDialog
-        visit={action?.type === "accept" ? action.visit : null}
+        visit={action?.type === "accept" ? current : null}
         gangs={ctx?.gangs[terminalId] ?? []}
         equipmentUnits={ctx?.equipmentUnits[terminalId] ?? []}
         onClose={closeAction}
         onDone={finishAction}
       />
-      <DenyChangeDialog visit={action?.type === "deny" ? action.visit : null} onClose={closeAction} onDone={finishAction} />
+      <CargoUnitsDialog
+        open={viewing !== null}
+        title={`Cargo Units on ${viewing?.confirmationCode ?? ""}`}
+        units={
+          viewing?.units
+            ? viewing.units.map((u) => ({
+                cargoUnitID: u.cargoUnitID,
+                containerStatus: u.containerStatus,
+                holds: u.holds,
+                yardBlock: u.yardBlock,
+                weight: u.weight,
+                weightUnit: u.weightUnit,
+                hazmatClass: u.hazmatClass,
+              }))
+            : (viewing?.cargoUnitIDs ?? []).map((cargoUnitID) => ({ cargoUnitID }))
+        }
+        onClose={() => setViewingId(null)}
+      />
+      <DenyChangeDialog visit={action?.type === "deny" ? current : null} onClose={closeAction} onDone={finishAction} />
     </>
   );
 }

@@ -33,13 +33,35 @@ interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
   data: TData[]
   meta?: TerminalOperatorDataTableMeta
-  // The column the search box filters (default: Cargo Unit ID).
-  searchColumn?: string
   searchPlaceholder?: string
 }
 
-export function DataTable<TData, TValue>({ columns, data ,meta, searchColumn = "cargoUnitID", searchPlaceholder = "Search cargo unit ID..."}: DataTableProps<TData, TValue>) {
+// Every text and number in a row's data, nested ones included (a Bill of Lading row's unit IDs, a reservation's
+// confirmation code, names, emails), lower-cased for the search box. Cached per row object.
+const searchTextCache = new WeakMap<object, string>()
+function rowSearchText(value: unknown): string {
+  if (value && typeof value === "object") {
+    const cached = searchTextCache.get(value)
+    if (cached !== undefined) return cached
+    const parts: string[] = []
+    const walk = (v: unknown, depth: number) => {
+      if (v === null || v === undefined || depth > 4) return
+      if (typeof v === "string" || typeof v === "number") parts.push(String(v))
+      else if (Array.isArray(v)) v.forEach((x) => walk(x, depth + 1))
+      else if (typeof v === "object") Object.values(v).forEach((x) => walk(x, depth + 1))
+    }
+    walk(value, 0)
+    const text = parts.join(" ").toLowerCase()
+    searchTextCache.set(value, text)
+    return text
+  }
+  return String(value ?? "").toLowerCase()
+}
+
+export function DataTable<TData, TValue>({ columns, data ,meta, searchPlaceholder = "Search Bill of Lading, confirmation code or cargo unit..."}: DataTableProps<TData, TValue>) {
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
+  // The search box matches anything in a row, on every page (it filters before paging).
+  const [globalFilter, setGlobalFilter] = React.useState("")
 
   const [pagination, setPagination] = React.useState({
     pageIndex: 0,
@@ -53,7 +75,9 @@ export function DataTable<TData, TValue>({ columns, data ,meta, searchColumn = "
     // The data reloads in the background (every minute, and after each change): stay on the page being viewed.
     autoResetPageIndex: false,
    
-    state: { columnFilters, pagination },
+    state: { columnFilters, pagination, globalFilter },
+    onGlobalFilterChange: setGlobalFilter,
+    globalFilterFn: (row, _columnId, value: string) => rowSearchText(row.original).includes(String(value).trim().toLowerCase()),
     getCoreRowModel: getCoreRowModel(),
     onPaginationChange: setPagination,
     getFilteredRowModel: getFilteredRowModel(),
@@ -80,12 +104,12 @@ export function DataTable<TData, TValue>({ columns, data ,meta, searchColumn = "
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
         <Input
           placeholder={searchPlaceholder}
-          value={(table.getColumn(searchColumn)?.getFilterValue() as string) ?? ""}
+          value={globalFilter}
           onChange={(event) => {
-            table.getColumn(searchColumn)?.setFilterValue(event.target.value)
+            setGlobalFilter(event.target.value)
             table.setPageIndex(0)
           }}
-          className="w-48 h-auto pl-8 pr-3 py-1.5 border border-gray-300 rounded-md shadow-none text-sm placeholder:text-gray-500 focus:outline-none focus:border-transparent focus-visible:outline-solid focus-visible:ring-2"
+          className="w-80 max-w-full h-auto pl-8 pr-3 py-1.5 border border-gray-300 rounded-md shadow-none text-sm placeholder:text-gray-500 focus:outline-none focus:border-transparent focus-visible:outline-solid focus-visible:ring-2"
         />
       </div>
     </div>

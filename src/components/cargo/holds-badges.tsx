@@ -2,7 +2,7 @@
 
 import { cn } from "../../lib/utils"
 import { Badge } from "../ui/badge"
-import { CargoHolds, normalizeHolds } from "./cargo-availability"
+import { CargoHolds, holdLabel, normalizeHolds } from "./cargo-availability"
 import { BADGE_SHAPE, HOLD_COLORS } from "./cargo-badge-styles"
 
 interface HoldsBadgesProps {
@@ -20,7 +20,7 @@ export function HoldsBadges({ holds }: HoldsBadgesProps) {
     <div className="flex flex-wrap gap-1.5">
       {activeHolds.map((hold) => (
         <Badge key={hold} className={cn(BADGE_SHAPE, HOLD_COLORS.active)}>
-          {hold}
+          {holdLabel(hold)}
         </Badge>
       ))}
     </div>

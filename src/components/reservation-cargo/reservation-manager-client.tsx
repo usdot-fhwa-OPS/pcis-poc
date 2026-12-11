@@ -371,6 +371,9 @@ export type ReviewMove = {
     weightUnit?: string | null,
     yardBlock?: string | null,
     hazmatClass?: string | null,
+    containerStatus?: string | null,
+    // Names of the active holds, e.g. ["customs"].
+    holds?: string[],
     bcoName?: string,
     bcoEmail?: string,
     transopName?: string,
@@ -550,6 +553,8 @@ export type VisitUnit = {
     weightUnit: string | null,
     yardBlock: string | null,
     hazmatClass: string | null,
+    containerStatus?: string | null,
+    holds?: string[],
     bcoName: string | null,
     bcoEmail: string | null
 }

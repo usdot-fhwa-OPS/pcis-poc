@@ -23,6 +23,7 @@ import {
   unitColumns,
   UnitRow,
   useBillsOfLading,
+  useOpenBl,
 } from "../bco_bookings/bl-columns";
 import { useActiveReservations } from "../reservation-cargo/active-reservations-context";
 import { CoordinatorModifyCell, VisitStatusCell } from "../reservation-cargo/visit-cells";
@@ -39,6 +40,8 @@ type RowActions = {
   decline: (bl: string) => void;
   busyBl: string | null;
   requested: (details: ReservationConfirmationDetails) => void;
+  // Passed to the Reserve dialog so an open dialog picks up live updates.
+  refreshKey?: number;
 };
 
 // The Transportation Coordinator's view (Dec 2026): the Bills of Lading BCOs assigned to them. They accept or decline
@@ -47,7 +50,7 @@ type RowActions = {
 export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
   const ctx = useActiveReservations();
   const { bills, loaded, error, reload } = useBillsOfLading(refreshKey);
-  const [viewing, setViewing] = useState<BillOfLading | null>(null);
+  const viewing = useOpenBl(bills);
   const [declining, setDeclining] = useState<string | null>(null);
   const [busyBl, setBusyBl] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<ReservationConfirmationDetails | null>(null);
@@ -82,13 +85,14 @@ export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
 
   const upcomingColumns = useMemo(
     () =>
-      blColumns(setViewing, {
+      blColumns(viewing.open, {
         accept: (bl) => respond(bl, "ACCEPT"),
         decline: setDeclining,
         busyBl,
         requested,
+        refreshKey,
       }),
-    [busyBl, respond, requested]
+    [busyBl, respond, requested, viewing.open, refreshKey]
   );
 
   return (
@@ -102,7 +106,7 @@ export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
           <TabsTrigger value="completed" className={TAB_CLASS}>Completed</TabsTrigger>
         </TabsList>
         <TabsContent value="upcoming">
-          <DataTable columns={upcomingColumns} data={upcoming} searchColumn="billOfLading" searchPlaceholder="Search Bill of Lading..." />
+          <DataTable columns={upcomingColumns} data={upcoming} searchPlaceholder="Search Bill of Lading or cargo unit..." />
         </TabsContent>
         <TabsContent value="ongoing">
           <DataTable columns={ONGOING_COLUMNS} data={ongoing} />
@@ -112,7 +116,7 @@ export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
         </TabsContent>
       </Tabs>
 
-      <BlUnitsDialog bl={viewing} onClose={() => setViewing(null)} />
+      <BlUnitsDialog bl={viewing.bl} onClose={viewing.close} />
       <DeclineBlDialog
         billOfLading={declining}
         busy={declining !== null && busyBl === declining}
@@ -173,6 +177,7 @@ function BlActions({ row, actions }: { row: BlRow; actions: RowActions }) {
           ready === 0 ? "No units on this Bill of Lading are ready yet: a unit can be reserved once it's released and has no holds." : null
         }
         onRequested={actions.requested}
+        refreshKey={actions.refreshKey}
       />
       <span className="text-xs text-gray-500">{ready} ready</span>
     </div>

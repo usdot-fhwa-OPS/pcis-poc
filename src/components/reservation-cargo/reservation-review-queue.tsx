@@ -8,6 +8,7 @@ import { DenyReservationDialog } from "./deny-reservation-dialog";
 import { ModifyReservationDialog } from "./modify-reservation-dialog";
 import { EquipmentUnitOption, GangOption, listReservationRequests, ReservationForReview } from "./reservation-manager-client";
 import { cargoUnitsLabel, equipmentLabel, formatDuration, formatReservationTime } from "./reservation-format";
+import { CargoUnitsDialog, CargoUnitsSummary } from "./cargo-units-dialog";
 
 type ReviewAction = { type: "accept" | "modify" | "deny"; reservation: ReservationForReview };
 
@@ -67,6 +68,8 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [action, setAction] = useState<ReviewAction | null>(null);
+  // "View all" keeps the request's ID and reads the latest copy, so the list updates live.
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -95,7 +98,16 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
   const columns = useMemo<ColumnDef<ReviewRow>[]>(
     () => [
       { accessorKey: "billOfLading", header: "Bill of Lading" },
-      { accessorKey: "cargoUnitID", header: "Cargo Units" },
+      {
+        accessorKey: "cargoUnitID",
+        header: "Cargo Units",
+        cell: ({ row }) => {
+          const reservation = row.original.reservation;
+          // A "Describe units" request names no units until the TO picks them.
+          if (reservation.describedUnits) return <CargoUnitsSummary ids={[]} heading={row.original.cargoUnitID} />;
+          return <CargoUnitsSummary ids={reservation.moves.map((m) => m.cargoUnitID)} onView={() => setViewingId(reservation.reservationId)} />;
+        },
+      },
       { accessorKey: "confirmationCode", header: "Confirmation Code" },
       {
         accessorKey: "bcoName",
@@ -165,8 +177,12 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
   );
 
   const rows = useMemo(() => reservations.map(toRow), [reservations]);
-  const actionGangs = action ? gangsByTerminal[action.reservation.terminalId] ?? [] : [];
-  const actionUnits = action ? unitsByTerminal[action.reservation.terminalId] ?? [] : [];
+  // The open dialog shows the latest copy of its request, so live updates (a unit's status, an outage) show while
+  // it's open. The form inside keeps its own inputs: the dialogs are keyed by reservation ID.
+  const current = action ? reservations.find((r) => r.reservationId === action.reservation.reservationId) ?? action.reservation : null;
+  const viewing = viewingId ? reservations.find((r) => r.reservationId === viewingId) ?? null : null;
+  const actionGangs = current ? gangsByTerminal[current.terminalId] ?? [] : [];
+  const actionUnits = current ? unitsByTerminal[current.terminalId] ?? [] : [];
 
   return (
     <>
@@ -175,21 +191,35 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
       <DataTable columns={columns} data={rows} />
 
       <AcceptReservationDialog
-        reservation={action?.type === "accept" ? action.reservation : null}
+        reservation={action?.type === "accept" ? current : null}
         gangs={actionGangs}
         equipmentUnits={actionUnits}
         onClose={closeAction}
         onDone={finishAction}
       />
       <ModifyReservationDialog
-        reservation={action?.type === "modify" ? action.reservation : null}
+        reservation={action?.type === "modify" ? current : null}
         gangs={actionGangs}
         equipmentUnits={actionUnits}
         onClose={closeAction}
         onDone={finishAction}
       />
+      <CargoUnitsDialog
+        open={viewing !== null}
+        title={`Cargo Units on ${viewing?.confirmationCode ?? ""}`}
+        units={(viewing?.moves ?? []).map((m) => ({
+          cargoUnitID: m.cargoUnitID,
+          containerStatus: m.containerStatus,
+          holds: m.holds,
+          yardBlock: m.yardBlock,
+          weight: m.weight,
+          weightUnit: m.weightUnit,
+          hazmatClass: m.hazmatClass,
+        }))}
+        onClose={() => setViewingId(null)}
+      />
       <DenyReservationDialog
-        reservation={action?.type === "deny" ? action.reservation : null}
+        reservation={action?.type === "deny" ? current : null}
         onClose={closeAction}
         onDone={finishAction}
       />

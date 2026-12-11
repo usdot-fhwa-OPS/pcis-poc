@@ -8,7 +8,6 @@ import { DataTable } from "../terminal-bookings/data-table";
 import { BlAssignmentBadge } from "./bl-assignment-badge";
 import { AssignBillOfLadingDialog } from "./assign-bill-of-lading-dialog";
 import { BlUnitsDialog } from "./bl-units-dialog";
-import { BillOfLading } from "./bill-of-lading-client";
 import {
   asVisitUnit,
   BlRow,
@@ -22,6 +21,7 @@ import {
   unitColumns,
   UnitRow,
   useBillsOfLading,
+  useOpenBl,
 } from "./bl-columns";
 import { NameWithEmail } from "../reservation-cargo/name-with-email";
 import { VisitStatusCell } from "../reservation-cargo/visit-cells";
@@ -39,7 +39,7 @@ type BcoReservationTabsProps = {
 export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators }: BcoReservationTabsProps) {
   const { bills, loaded, error, reload } = useBillsOfLading(refreshKey);
   const [assigning, setAssigning] = useState<string | null>(null);
-  const [viewing, setViewing] = useState<BillOfLading | null>(null);
+  const viewing = useOpenBl(bills);
 
   const upcoming = useMemo(() => toBlRows(bills), [bills]);
   const ongoing = useMemo(() => toUnitRows(bills, "ongoing"), [bills]);
@@ -48,8 +48,8 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
   // The dialog reads the BL from the latest list, so it shows changes made while it's open.
   const assigningBl = assigning ? bills.find((b) => b.billOfLading === assigning) ?? null : null;
   const upcomingColumns = useMemo<ColumnDef<BlRow>[]>(
-    () => [blIdColumn, ...blSummaryColumns(setViewing), coordinatorsColumn, assignColumn(setAssigning)],
-    []
+    () => [blIdColumn, ...blSummaryColumns(viewing.open), coordinatorsColumn, assignColumn(setAssigning)],
+    [viewing.open]
   );
 
   return (
@@ -63,7 +63,7 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
           <TabsTrigger value="completed" className={TAB_CLASS}>Completed</TabsTrigger>
         </TabsList>
         <TabsContent value="upcoming">
-          <DataTable columns={upcomingColumns} data={upcoming} searchColumn="billOfLading" searchPlaceholder="Search Bill of Lading..." />
+          <DataTable columns={upcomingColumns} data={upcoming} searchPlaceholder="Search Bill of Lading or cargo unit..." />
         </TabsContent>
         <TabsContent value="ongoing">
           <DataTable columns={ONGOING_COLUMNS} data={ongoing} />
@@ -79,7 +79,7 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
         onClose={() => setAssigning(null)}
         onChanged={reload}
       />
-      <BlUnitsDialog bl={viewing} onClose={() => setViewing(null)} />
+      <BlUnitsDialog bl={viewing.bl} onClose={viewing.close} />
     </>
   );
 }

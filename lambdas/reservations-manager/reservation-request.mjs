@@ -145,6 +145,14 @@ export function isTransportationCoordinator(role) {
   return TC_ROLES.includes(role);
 }
 
+// The names of a unit's active holds, e.g. ["customs", "line"] (holds are a map of name -> bool).
+export function activeHoldNames(holds) {
+  if (!holds) return [];
+  if (Array.isArray(holds)) return holds.filter(Boolean).map(String);
+  if (typeof holds === "object") return Object.entries(holds).filter(([, on]) => Boolean(on)).map(([name]) => name);
+  return [String(holds)];
+}
+
 export function hasActiveHolds(holds) {
   if (!holds) return false;
   if (Array.isArray(holds)) return holds.some(Boolean);

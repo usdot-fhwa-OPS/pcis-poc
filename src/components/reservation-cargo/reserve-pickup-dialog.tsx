@@ -44,6 +44,8 @@ type ReservePickupDialogProps = {
   bco?: { name: string | null; email: string | null };
   // Why the Reserve button is disabled (e.g. no unit on the BL is ready); null or undefined when it isn't.
   disabledReason?: string | null;
+  // Bumped by live cargo updates: an open dialog reloads its units (another TC may have just reserved one).
+  refreshKey?: number;
   // Called after a successful request; the parent shows the confirmation and refreshes the table.
   onRequested?: (details: ReservationConfirmationDetails) => void;
 };
@@ -62,7 +64,7 @@ function unitDetails(unit: ReservableCargoUnit) {
 
 // The TC requests one pickup visit: either known cargo units on one Bill of Lading ("Select Units"), or a number
 // of units on that BL described in free text ("Describe Units"), which the terminal picks at review.
-export function ReservePickupDialog({ cargoUnit, billOfLading, bco, disabledReason, onRequested }: ReservePickupDialogProps) {
+export function ReservePickupDialog({ cargoUnit, billOfLading, bco, disabledReason, refreshKey, onRequested }: ReservePickupDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [tab, setTab] = useState<UnitTab>("select");
   const [reservable, setReservable] = useState<ReservableCargoUnits | undefined>();
@@ -124,6 +126,26 @@ export function ReservePickupDialog({ cargoUnit, billOfLading, bco, disabledReas
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, targetKey]);
+
+  // Live updates while the dialog is open: reload the units, and drop any picked unit that's no longer free.
+  const [seenRefresh, setSeenRefresh] = useState(refreshKey);
+  useEffect(() => {
+    if (refreshKey === seenRefresh) return;
+    setSeenRefresh(refreshKey);
+    if (!isOpen || !reservable) return;
+    let cancelled = false;
+    listReservableCargoUnits(billOfLading ? { billOfLading } : cargoUnit!.cargoUnitID)
+      .then((units) => {
+        if (cancelled) return;
+        setReservable(units);
+        setSelectedIDs((ids) => ids.filter((id) => units.units.some((u) => u.cargoUnitID === id && u.available)));
+      })
+      .catch(() => undefined); // keep the list shown; the server checks again on Reserve
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
 
   const maxUnits = Math.min(reservable?.availableCount ?? 0, MAX_UNITS);
   const canDescribe = Boolean(reservable?.billOfLading) && maxUnits > 0;
@@ -233,8 +255,9 @@ export function ReservePickupDialog({ cargoUnit, billOfLading, bco, disabledReas
           disablePointerDismissal, choosing an option counts as an "outside" click and closes the
           dialog. Cancel, the X button and Escape still close it. */}
       <Dialog open={isOpen} onOpenChange={handleOpenChange} disablePointerDismissal>
-        <DialogContent className="sm:max-w-[520px] text-left">
-          <DialogHeader>
+        {/* Header and buttons stay put; the middle scrolls when the screen is short. */}
+        <DialogContent className="sm:max-w-[520px] gap-0 p-0 text-left grid-rows-[auto_minmax(0,1fr)_auto]">
+          <DialogHeader className="p-4 border-b">
             <DialogTitle className="text-lg font-semibold">Reserve Cargo Unit Pickup</DialogTitle>
             <DialogDescription className="text-xs leading-5">
               {cargoUnit && !billOfLading ? (
@@ -253,6 +276,7 @@ export function ReservePickupDialog({ cargoUnit, billOfLading, bco, disabledReas
             </DialogDescription>
           </DialogHeader>
 
+          <div className="px-4 py-4 min-h-0 overflow-y-auto">
           {loadError ? (
             <p className="text-sm text-red-600">{loadError}</p>
           ) : isLoading || !reservable ? (
@@ -426,8 +450,9 @@ export function ReservePickupDialog({ cargoUnit, billOfLading, bco, disabledReas
               </div>
             </div>
           )}
+          </div>
 
-          <DialogFooter>
+          <DialogFooter className="mx-0 mb-0">
             <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isSubmitting}>
               Cancel
             </Button>

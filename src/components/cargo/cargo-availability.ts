@@ -26,6 +26,17 @@ export function toCargoStatus(value?: string | null): CargoStatus {
   return isCargoStatus(value) ? value : "On-Ship"
 }
 
+// How a hold is shown: "customs" -> "Customs", "line" -> "Line", "port_authority" -> "Port Authority".
+// The stored keys stay as the stakeholder feeds send them.
+export function holdLabel(name: string): string {
+  return name
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ")
+}
+
 export function normalizeHolds(holds?: CargoHolds | null): string[] {
   if (!holds) return []
 

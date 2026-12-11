@@ -34,6 +34,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { GetCommand, QueryCommand, ScanCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import {
+  activeHoldNames,
   authenticate,
   HttpError,
   isTransportationCoordinator,
@@ -313,6 +314,8 @@ export function createReservationLifecycleRoutes({ db, response, verify, now = (
                   weightUnit: unit.weightUnit ?? null,
                   yardBlock: unit.yardBlock ?? null,
                   hazmatClass: unit.hazmatClass ?? null,
+                  containerStatus: unit.containerStatus ?? null,
+                  holds: activeHoldNames(unit.holds),
                   bcoName: unit.bcoName ?? null,
                   bcoEmail: unit.bcoEmail ?? null,
                 };

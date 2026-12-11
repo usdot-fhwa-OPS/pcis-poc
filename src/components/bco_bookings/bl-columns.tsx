@@ -3,10 +3,11 @@ import { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "../ui/badge";
 import { cn } from "../../lib/utils";
 import { BADGE_SHAPE, CARGO_STATUS_COLORS, HOLD_COLORS } from "../cargo/cargo-badge-styles";
-import { toCargoStatus } from "../cargo/cargo-availability";
+import { holdLabel, toCargoStatus } from "../cargo/cargo-availability";
 import { CargoStatusBadge } from "./cargo-status-badge";
 import { BillOfLading, BlUnit, listBillsOfLading, unitStage } from "./bill-of-lading-client";
 import { NameWithEmail } from "../reservation-cargo/name-with-email";
+import { CargoUnitsSummary } from "../reservation-cargo/cargo-units-dialog";
 import { DateOverTime, VisitPickedUpCell } from "../reservation-cargo/visit-cells";
 import { ReservationStatusBadge } from "../reservations/reservation-status";
 
@@ -18,8 +19,6 @@ export const TAB_CLASS =
   "data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none";
 export const TABS_LIST_CLASS =
   "flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200";
-// How many IDs a row shows before "+N more"; a Bill of Lading can have 50 or more units.
-const PREVIEW_UNITS = 3;
 
 // Upcoming: one row per Bill of Lading that still has units to reserve.
 export type BlRow = { bl: BillOfLading; billOfLading: string; units: BlUnit[]; reservedCount: number };
@@ -50,6 +49,18 @@ export function useBillsOfLading(refreshKey?: number) {
   }, [load, refreshKey]);
 
   return { bills, loaded, error, reload: load };
+}
+
+// A stable key for a BL row: its number, or its one unit when it has none.
+export const blKey = (bl: BillOfLading) => bl.billOfLading ?? `#${bl.units[0]?.cargoUnitID ?? ""}`;
+
+// The dialogs keep a key, not a copy, and read the BL from the latest list, so live updates show while they're open.
+export function useOpenBl(bills: BillOfLading[]) {
+  const [key, setKey] = useState<string | null>(null);
+  const bl = key ? bills.find((b) => blKey(b) === key) ?? null : null;
+  const open = useCallback((b: BillOfLading) => setKey(blKey(b)), []);
+  const close = useCallback(() => setKey(null), []);
+  return { bl, open, close };
 }
 
 export function toBlRows(bills: BillOfLading[], include: (bl: BillOfLading) => boolean = () => true): BlRow[] {
@@ -97,22 +108,14 @@ export function blSummaryColumns(onView: (bl: BillOfLading) => void): ColumnDef<
       header: "Cargo Units",
       cell: ({ row }) => {
         const { units, reservedCount, bl } = row.original;
-        const shown = units.slice(0, PREVIEW_UNITS).map((u) => u.cargoUnitID);
-        const more = units.length - shown.length;
         return (
-          <div className="grid gap-0.5 min-w-[160px]">
-            <span className="font-medium">
-              {units.length} unit{units.length === 1 ? "" : "s"} to reserve
-            </span>
-            <span className="text-xs text-gray-500">
-              {shown.join(", ")}
-              {more > 0 ? ` +${more} more` : ""}
-            </span>
-            {reservedCount > 0 && <span className="text-xs text-gray-500">{reservedCount} more on a reservation</span>}
-            <button type="button" className="w-fit text-xs text-blue-600 hover:underline" onClick={() => onView(bl)}>
-              View all {bl.units.length}
-            </button>
-          </div>
+          <CargoUnitsSummary
+            ids={units.map((u) => u.cargoUnitID)}
+            heading={`${units.length} unit${units.length === 1 ? "" : "s"} to reserve`}
+            note={reservedCount > 0 ? `${reservedCount} more on a reservation` : undefined}
+            total={bl.units.length}
+            onView={() => onView(bl)}
+          />
         );
       },
     },
@@ -142,7 +145,7 @@ export function blSummaryColumns(onView: (bl: BillOfLading) => void): ColumnDef<
     {
       id: "holds",
       header: "Holds",
-      // "Cleared", or each hold with how many units have it, e.g. "customs 3".
+      // "Cleared", or each hold with how many units have it, e.g. "Customs 3".
       cell: ({ row }) => {
         const counts = countBy(row.original.units.flatMap((u) => u.holds));
         if (counts.length === 0) return <Badge className={cn(BADGE_SHAPE, HOLD_COLORS.cleared)}>Cleared</Badge>;
@@ -150,7 +153,7 @@ export function blSummaryColumns(onView: (bl: BillOfLading) => void): ColumnDef<
           <div className="flex flex-wrap gap-1 max-w-[200px]">
             {counts.map(([hold, n]) => (
               <Badge key={hold} className={cn(BADGE_SHAPE, HOLD_COLORS.active)}>
-                {hold} {n}
+                {holdLabel(hold)} {n}
               </Badge>
             ))}
           </div>
