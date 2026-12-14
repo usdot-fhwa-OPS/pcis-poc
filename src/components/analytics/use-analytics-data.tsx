@@ -45,9 +45,17 @@ export function useAnalyticsData(role: string, filters: MetricsFilters = {}) {
         if (!idToken) {
           throw new Error('No authentication token available');
         }
-
+        
+        const rawTerminalIds = String(session.tokens?.idToken?.payload?.['custom:terminalId'] || '');
+        const userTerminalIds = rawTerminalIds
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean);
+        
+        const resolvedTerminalId = terminalId || userTerminalIds[0];
+        
         const params = new URLSearchParams();
-        if (terminalId) params.set('terminalId', terminalId);
+        if (resolvedTerminalId) params.set('terminalId', resolvedTerminalId);
         if (from) params.set('from', from);
         if (to) params.set('to', to);
         if (direction) params.set('direction', direction);
