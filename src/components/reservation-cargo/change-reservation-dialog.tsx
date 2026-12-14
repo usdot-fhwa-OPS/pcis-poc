@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
@@ -15,6 +15,7 @@ import {
   requestReservationChange,
 } from "./reservation-manager-client";
 import { formatReservationTime } from "./reservation-format";
+import { VisitSummary } from "./review-request-summary";
 
 const MAX_NOTE_LENGTH = 500;
 type Action = "RESCHEDULE" | "CANCEL";
@@ -31,7 +32,7 @@ type ChangeReservationDialogProps = {
 export function ChangeReservationDialog({ visit, onClose, onDone }: ChangeReservationDialogProps) {
   return (
     <Dialog open={visit !== null} onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
-      <DialogContent className="sm:max-w-[500px] text-left max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto]">
+      <DialogContent className="sm:max-w-lg gap-6 p-0 text-left max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto]">
         {visit && <ChangeForm key={visit.reservationId} visit={visit} onClose={onClose} onDone={onDone} />}
       </DialogContent>
     </Dialog>
@@ -91,15 +92,14 @@ function ChangeForm({ visit, onClose, onDone }: { visit: ActiveReservation } & O
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="text-lg font-semibold">Change Reservation {visit.confirmationCode}</DialogTitle>
-        <DialogDescription className="text-xs leading-5">
-          Booked for {formatReservationTime(visit.startAt)} ({visit.durationMins} minutes)
-          {visit.overtimeAccepted ? " with overtime" : ""} · {visit.cargoUnitIDs.join(", ")}
-        </DialogDescription>
+      <DialogHeader className="flex flex-row items-center gap-0 min-h-[53px] p-4 border-b">
+        <DialogTitle className="text-lg">Modify Reservation</DialogTitle>
       </DialogHeader>
 
-      <div className="grid gap-4 py-2 min-h-0 overflow-y-auto">
+      {/* px-4 leaves room for the fields' focus rings, which the scroll area would otherwise cut off at the sides. */}
+      <div className="px-4 pb-2 grid gap-4 min-h-0 overflow-y-auto">
+        <VisitSummary visit={visit} />
+
         {waiting && (
           <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
             You asked to move this visit to {formatReservationTime(waiting.startAt)}
@@ -113,7 +113,7 @@ function ChangeForm({ visit, onClose, onDone }: { visit: ActiveReservation } & O
             What do you need? <span className="text-red-600">*</span>
           </Label>
           <Select value={action || undefined} onValueChange={(v) => setAction(v as Action)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger className="w-full focus:ring-0 focus-visible:ring-0">
               <SelectValue placeholder="Select a change" />
             </SelectTrigger>
             <SelectContent>
@@ -164,7 +164,7 @@ function ChangeForm({ visit, onClose, onDone }: { visit: ActiveReservation } & O
         )}
       </div>
 
-      <DialogFooter>
+      <DialogFooter className="mx-0 mb-0">
         <Button variant="outline" onClick={onClose} disabled={isSubmitting}>Close</Button>
         <Button variant={action === "CANCEL" ? "destructive" : "default"} onClick={handleSave} disabled={!canSave || isSubmitting}>
           {isSubmitting ? "Sending…" : action === "CANCEL" ? "Cancel Reservation" : "Send to Terminal"}

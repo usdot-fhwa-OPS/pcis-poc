@@ -195,7 +195,8 @@ function ModifyForm({
         </div>
       </DialogHeader>
 
-      <div className="grid gap-5 py-2 min-h-0 overflow-y-auto">
+      {/* -mx-1 px-1: room for the fields' focus rings, which the scroll area would otherwise cut off at the sides. */}
+      <div className="grid gap-5 py-2 -mx-1 px-1 min-h-0 overflow-y-auto">
         <UnitProblemsNote reservation={reservation} />
         <ReviewRequestSummary reservation={reservation} />
 
