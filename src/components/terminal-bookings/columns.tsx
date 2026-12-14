@@ -8,8 +8,6 @@ import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
 import { ReservationStatusBadge } from "../reservations/reservation-status.tsx";
 import {
   OperatorOutcomeCell,
-  VisitBillOfLadingCell,
-  VisitConfirmationCodeCell,
   VisitPickedUpCell,
   VisitRequestedTimeCell,
   VisitStatusCell,
@@ -20,8 +18,7 @@ import type { ActiveReservation } from "../reservation-cargo/reservation-manager
 
 
 
-// One cargo unit row, as the TO Completed table lists them; the Bill of Lading, Confirmation Code and time come from
-// the unit's visit.
+// One cargo unit from the page's lists. The rows group these by reservation.
 export type OngoingUnitRow = {
   cargoUnitID: string;
   bcoName?: string;
@@ -31,48 +28,8 @@ export type OngoingUnitRow = {
   reservationDate?: string;
   reservationTime?: string;
   reservationStatus?: string;
+  resPickupDate?: string;
 };
-
-const ongoingColumns = (): ColumnDef<OngoingUnitRow>[] => [
-  {
-    id: "billOfLading",
-    header: "Bill of Lading",
-    cell: ({ row }) => <VisitBillOfLadingCell cargoUnitID={row.original.cargoUnitID} />,
-  },
-  {
-    id: "confirmationCode",
-    header: "Confirmation Code",
-    cell: ({ row }) => <VisitConfirmationCodeCell cargoUnitID={row.original.cargoUnitID} />,
-  },
-  { accessorKey: "cargoUnitID", header: "Cargo Unit ID" },
-  {
-    accessorKey: "bcoName",
-    header: "BCO",
-    cell: ({ row }) => <NameWithEmail name={row.original.bcoName} email={row.original.bcoEmail} />,
-  },
-  {
-    accessorKey: "transopName",
-    header: "Transportation Coordinator",
-    cell: ({ row }) => <NameWithEmail name={row.original.transopName} email={row.original.transopEmail} />,
-  },
-  {
-    id: "dateRequested",
-    header: "Date Requested",
-    cell: ({ row }) => <VisitRequestedTimeCell unit={row.original} />,
-  },
-  {
-    accessorKey: "reservationStatus",
-    header: () => <div className="text-center">Status</div>,
-    cell: ({ row }) => <VisitStatusCell unit={row.original} />,
-  },
-  {
-    id: "recordOutcome",
-    header: () => <div className="text-center">Record Outcome</div>,
-    cell: ({ row }) => <OperatorOutcomeCell unit={row.original} />,
-    enableSorting: false,
-    enableColumnFilter: false,
-  },
-];
 
 // TO Ongoing: one row per reservation. `unit` is one of its units from the page's list (the status and Record
 // Outcome cells look the visit up through it); `visit` is missing for a unit with no visit here yet.
@@ -83,7 +40,8 @@ export type OngoingReservationRow = {
   cargoUnitIDs: string[];
 };
 
-export const ongoingReservationColumns = (onViewUnits: (reservationId: string) => void): ColumnDef<OngoingReservationRow>[] => [
+// Bill of Lading, Confirmation Code, Cargo Units, BCO, Transportation Coordinator and Date Requested.
+const reservationColumns = (onViewUnits: (reservationId: string) => void): ColumnDef<OngoingReservationRow>[] => [
   {
     id: "billOfLading",
     header: "Bill of Lading",
@@ -129,6 +87,10 @@ export const ongoingReservationColumns = (onViewUnits: (reservationId: string) =
     header: "Date Requested",
     cell: ({ row }) => <VisitRequestedTimeCell unit={row.original.unit} />,
   },
+];
+
+export const ongoingReservationColumns = (onViewUnits: (reservationId: string) => void): ColumnDef<OngoingReservationRow>[] => [
+  ...reservationColumns(onViewUnits),
   {
     id: "status",
     header: () => <div className="text-center">Status</div>,
@@ -140,6 +102,31 @@ export const ongoingReservationColumns = (onViewUnits: (reservationId: string) =
     cell: ({ row }) => <OperatorOutcomeCell unit={row.original.unit} />,
     enableSorting: false,
     enableColumnFilter: false,
+  },
+];
+
+// TO Completed: like Ongoing, with when it was picked up in place of Record Outcome.
+export const completedReservationColumns = (onViewUnits: (reservationId: string) => void): ColumnDef<OngoingReservationRow>[] => [
+  ...reservationColumns(onViewUnits),
+  {
+    id: "datePickedUp",
+    header: "Date Picked Up",
+    cell: ({ row }) => (
+      <VisitPickedUpCell cargoUnitID={row.original.unit.cargoUnitID} resPickupDate={row.original.unit.resPickupDate} />
+    ),
+  },
+  {
+    id: "status",
+    header: () => <div className="text-center">Status</div>,
+    cell: ({ row }) => (
+      <div className="text-center">
+        <ReservationStatusBadge
+          reservationDate={row.original.unit.reservationDate}
+          reservationTime={row.original.unit.reservationTime}
+          reservationStatus={row.original.unit.reservationStatus}
+        />
+      </div>
+    ),
   },
 ];
 
@@ -238,28 +225,3 @@ export const columns = (status: string): ColumnDef<any>[] => {
 
   return baseColumns;
 };
-
-// TO Completed: like Ongoing, with when the unit was picked up in place of Record Outcome.
-type CompletedUnitRow = OngoingUnitRow & { resPickupDate?: string };
-
-export const CompletedColumn = (): ColumnDef<CompletedUnitRow>[] => [
-  ...(ongoingColumns().slice(0, 6) as ColumnDef<CompletedUnitRow>[]),
-  {
-    id: "datePickedUp",
-    header: "Date Picked Up",
-    cell: ({ row }) => <VisitPickedUpCell cargoUnitID={row.original.cargoUnitID} resPickupDate={row.original.resPickupDate} />,
-  },
-  {
-    accessorKey: "reservationStatus",
-    header: () => <div className="text-center">Status</div>,
-    cell: ({ row }) => (
-      <div className="text-center">
-        <ReservationStatusBadge
-          reservationDate={row.original.reservationDate}
-          reservationTime={row.original.reservationTime}
-          reservationStatus={row.original.reservationStatus}
-        />
-      </div>
-    ),
-  },
-];

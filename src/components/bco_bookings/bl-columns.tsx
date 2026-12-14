@@ -5,9 +5,9 @@ import { cn } from "../../lib/utils";
 import { BADGE_SHAPE, CARGO_STATUS_COLORS, HOLD_COLORS } from "../cargo/cargo-badge-styles";
 import { holdLabel, toCargoStatus } from "../cargo/cargo-availability";
 import { CargoStatusBadge } from "./cargo-status-badge";
-import { BillOfLading, BlUnit, listBillsOfLading, unitStage } from "./bill-of-lading-client";
+import { BillOfLading, BlUnit, BlUnitReservation, listBillsOfLading, unitStage } from "./bill-of-lading-client";
 import { NameWithEmail } from "../reservation-cargo/name-with-email";
-import { CargoUnitsSummary } from "../reservation-cargo/cargo-units-dialog";
+import { CargoUnitsDialog, CargoUnitsSummary } from "../reservation-cargo/cargo-units-dialog";
 import { DateOverTime, VisitPickedUpCell } from "../reservation-cargo/visit-cells";
 import { ReservationStatusBadge } from "../reservations/reservation-status";
 
@@ -22,7 +22,7 @@ export const TABS_LIST_CLASS =
 
 // Upcoming: one row per Bill of Lading that still has units to reserve.
 export type BlRow = { bl: BillOfLading; billOfLading: string; units: BlUnit[]; reservedCount: number };
-// Ongoing and Completed: one row per cargo unit.
+// One cargo unit on a reservation, with its Bill of Lading and BCO (grouped into ReservationRow below).
 export type UnitRow = BlUnit & { billOfLading: string; bcoName: string | null; bcoEmail: string | null };
 
 // The caller's Bills of Lading, reloaded every minute and when refreshKey changes.
@@ -73,7 +73,7 @@ export function toBlRows(bills: BillOfLading[], include: (bl: BillOfLading) => b
     .filter((row) => row.units.length > 0);
 }
 
-export function toUnitRows(bills: BillOfLading[], stage: "ongoing" | "completed"): UnitRow[] {
+function toUnitRows(bills: BillOfLading[], stage: "ongoing" | "completed"): UnitRow[] {
   return bills.flatMap((bl) =>
     bl.units
       .filter((u) => unitStage(u) === stage)
@@ -176,49 +176,116 @@ export const asVisitUnit = (u: UnitRow) => ({
   reservationStatus: u.reservationStatus ?? undefined,
 });
 
-// Bill of Lading, Confirmation Code, Cargo Unit ID, the other party (the BCO's view shows the Transportation
+// Ongoing and Completed: one row per reservation, its units in the Cargo Units cell. `first` is one of its units:
+// the status, Modify and Date Picked Up cells look the visit up through it. A unit picked up before the reservation
+// backend (no reservation) keeps a row of its own. The search box matches the Bill of Lading, the confirmation code
+// and every unit ID, since they're all in the row's data.
+export type ReservationRow = {
+  key: string;
+  billOfLading: string;
+  confirmationCode: string;
+  reservation: BlUnitReservation | null;
+  units: UnitRow[];
+  cargoUnitIDs: string[];
+  first: UnitRow;
+};
+
+export function toReservationRows(bills: BillOfLading[], stage: "ongoing" | "completed"): ReservationRow[] {
+  const byKey = new Map<string, ReservationRow>();
+  for (const unit of toUnitRows(bills, stage)) {
+    const key = unit.reservation?.reservationId ?? `unit:${unit.cargoUnitID}`;
+    const row = byKey.get(key);
+    if (row) {
+      row.units.push(unit);
+      row.cargoUnitIDs.push(unit.cargoUnitID);
+      continue;
+    }
+    byKey.set(key, {
+      key,
+      billOfLading: unit.billOfLading,
+      confirmationCode: unit.reservation?.confirmationCode ?? "—",
+      reservation: unit.reservation,
+      units: [unit],
+      cargoUnitIDs: [unit.cargoUnitID],
+      first: unit,
+    });
+  }
+  return [...byKey.values()];
+}
+
+// "View all" for a reservation row: keeps the row's key and reads the latest rows, so the list updates live.
+export function useReservationUnits(rows: ReservationRow[]) {
+  const [key, setKey] = useState<string | null>(null);
+  const row = key ? rows.find((r) => r.key === key) ?? null : null;
+  const close = useCallback(() => setKey(null), []);
+  const dialog = (
+    <CargoUnitsDialog
+      open={row !== null}
+      title={row?.reservation ? `Cargo Units on ${row.confirmationCode}` : "Cargo Unit"}
+      units={(row?.units ?? []).map((u) => ({
+        cargoUnitID: u.cargoUnitID,
+        containerStatus: u.containerStatus,
+        holds: u.holds,
+        yardBlock: u.yardBlock,
+        weight: u.weight,
+        weightUnit: u.weightUnit,
+        hazmatClass: u.hazmatClass,
+      }))}
+      onClose={close}
+    />
+  );
+  return { open: setKey, dialog };
+}
+
+// Bill of Lading, Confirmation Code, Cargo Units, the other party (the BCO's view shows the Transportation
 // Coordinator, the TC's view the BCO), and Date Requested.
-export function unitColumns(party: "transportationCoordinator" | "bco"): ColumnDef<UnitRow>[] {
+export function reservationColumns(
+  party: "transportationCoordinator" | "bco",
+  onViewUnits: (key: string) => void
+): ColumnDef<ReservationRow>[] {
   return [
     { accessorKey: "billOfLading", header: "Bill of Lading" },
+    { accessorKey: "confirmationCode", header: "Confirmation Code" },
     {
-      id: "confirmationCode",
-      header: "Confirmation Code",
-      cell: ({ row }) => row.original.reservation?.confirmationCode ?? "—",
+      id: "cargoUnits",
+      header: "Cargo Units",
+      cell: ({ row }) => <CargoUnitsSummary ids={row.original.cargoUnitIDs} onView={() => onViewUnits(row.original.key)} />,
     },
-    { accessorKey: "cargoUnitID", header: "Cargo Unit ID" },
     party === "transportationCoordinator"
       ? {
           id: "transportationCoordinator",
           header: "Transportation Coordinator",
           cell: ({ row }) => (
             <NameWithEmail
-              name={row.original.reservation?.requestingUserName ?? row.original.transopName}
-              email={row.original.reservation?.requestingUserEmail ?? row.original.transopEmail}
+              name={row.original.reservation?.requestingUserName ?? row.original.first.transopName}
+              email={row.original.reservation?.requestingUserEmail ?? row.original.first.transopEmail}
             />
           ),
         }
       : {
           id: "bco",
           header: "BCO",
-          cell: ({ row }) => <NameWithEmail name={row.original.bcoName} email={row.original.bcoEmail} />,
+          cell: ({ row }) => <NameWithEmail name={row.original.first.bcoName} email={row.original.first.bcoEmail} />,
         },
     {
       id: "dateRequested",
       header: "Date Requested",
-      cell: ({ row }) => (
-        <DateOverTime value={row.original.reservation?.startAt} date={row.original.reservationDate ?? undefined} time={row.original.reservationTime ?? undefined} />
-      ),
+      cell: ({ row }) => {
+        const { reservation, first } = row.original;
+        return <DateOverTime value={reservation?.startAt} date={first.reservationDate ?? undefined} time={first.reservationTime ?? undefined} />;
+      },
     },
   ];
 }
 
-// Completed: when the unit was picked up, and its (old) status.
-export const pickedUpColumns: ColumnDef<UnitRow>[] = [
+// Completed: when the reservation was picked up, and its (old) status.
+export const pickedUpColumns: ColumnDef<ReservationRow>[] = [
   {
     id: "datePickedUp",
     header: "Date Picked Up",
-    cell: ({ row }) => <VisitPickedUpCell cargoUnitID={row.original.cargoUnitID} resPickupDate={row.original.resPickupDate ?? undefined} />,
+    cell: ({ row }) => (
+      <VisitPickedUpCell cargoUnitID={row.original.first.cargoUnitID} resPickupDate={row.original.first.resPickupDate ?? undefined} />
+    ),
   },
   {
     id: "status",
@@ -226,9 +293,9 @@ export const pickedUpColumns: ColumnDef<UnitRow>[] = [
     cell: ({ row }) => (
       <div className="text-center">
         <ReservationStatusBadge
-          reservationDate={row.original.reservationDate ?? undefined}
-          reservationTime={row.original.reservationTime ?? undefined}
-          reservationStatus={row.original.reservationStatus ?? "Picked Up"}
+          reservationDate={row.original.first.reservationDate ?? undefined}
+          reservationTime={row.original.first.reservationTime ?? undefined}
+          reservationStatus={row.original.first.reservationStatus ?? "Picked Up"}
         />
       </div>
     ),

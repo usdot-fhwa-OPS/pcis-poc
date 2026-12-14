@@ -17,11 +17,12 @@ import {
   TAB_CLASS,
   TABS_LIST_CLASS,
   toBlRows,
-  toUnitRows,
-  unitColumns,
-  UnitRow,
+  ReservationRow,
+  reservationColumns,
+  toReservationRows,
   useBillsOfLading,
   useOpenBl,
+  useReservationUnits,
 } from "./bl-columns";
 import { NameWithEmail } from "../reservation-cargo/name-with-email";
 import { VisitStatusCell } from "../reservation-cargo/visit-cells";
@@ -42,8 +43,12 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
   const viewing = useOpenBl(bills);
 
   const upcoming = useMemo(() => toBlRows(bills), [bills]);
-  const ongoing = useMemo(() => toUnitRows(bills, "ongoing"), [bills]);
-  const completed = useMemo(() => toUnitRows(bills, "completed"), [bills]);
+  const ongoing = useMemo(() => toReservationRows(bills, "ongoing"), [bills]);
+  const completed = useMemo(() => toReservationRows(bills, "completed"), [bills]);
+  // "View all" on an Ongoing or Completed row.
+  const units = useReservationUnits(useMemo(() => [...ongoing, ...completed], [ongoing, completed]));
+  const ongoingColumns = useMemo(() => ongoingReservationColumns(units.open), [units.open]);
+  const completedColumns = useMemo(() => [...reservationColumns("transportationCoordinator", units.open), ...pickedUpColumns], [units.open]);
 
   // The dialog reads the BL from the latest list, so it shows changes made while it's open.
   const assigningBl = assigning ? bills.find((b) => b.billOfLading === assigning) ?? null : null;
@@ -66,10 +71,10 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
           <DataTable columns={upcomingColumns} data={upcoming} searchPlaceholder="Search Bill of Lading or cargo unit..." />
         </TabsContent>
         <TabsContent value="ongoing">
-          <DataTable columns={ONGOING_COLUMNS} data={ongoing} />
+          <DataTable columns={ongoingColumns} data={ongoing} />
         </TabsContent>
         <TabsContent value="completed">
-          <DataTable columns={COMPLETED_COLUMNS} data={completed} />
+          <DataTable columns={completedColumns} data={completed} />
         </TabsContent>
       </Tabs>
 
@@ -80,6 +85,7 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
         onChanged={reload}
       />
       <BlUnitsDialog bl={viewing.bl} onClose={viewing.close} />
+      {units.dialog}
     </>
   );
 }
@@ -132,13 +138,13 @@ function assignColumn(onAssign: (billOfLading: string) => void): ColumnDef<BlRow
   };
 }
 
-const ONGOING_COLUMNS: ColumnDef<UnitRow>[] = [
-  ...unitColumns("transportationCoordinator"),
-  {
-    id: "status",
-    header: () => <div className="text-center">Status</div>,
-    cell: ({ row }) => <VisitStatusCell unit={asVisitUnit(row.original)} />,
-  },
-];
-
-const COMPLETED_COLUMNS: ColumnDef<UnitRow>[] = [...unitColumns("transportationCoordinator"), ...pickedUpColumns];
+function ongoingReservationColumns(onViewUnits: (key: string) => void): ColumnDef<ReservationRow>[] {
+  return [
+    ...reservationColumns("transportationCoordinator", onViewUnits),
+    {
+      id: "status",
+      header: () => <div className="text-center">Status</div>,
+      cell: ({ row }) => <VisitStatusCell unit={asVisitUnit(row.original.first)} />,
+    },
+  ];
+}

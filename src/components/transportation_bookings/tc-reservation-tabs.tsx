@@ -19,11 +19,12 @@ import {
   TAB_CLASS,
   TABS_LIST_CLASS,
   toBlRows,
-  toUnitRows,
-  unitColumns,
-  UnitRow,
+  ReservationRow,
+  reservationColumns,
+  toReservationRows,
   useBillsOfLading,
   useOpenBl,
+  useReservationUnits,
 } from "../bco_bookings/bl-columns";
 import { useActiveReservations } from "../reservation-cargo/active-reservations-context";
 import { CoordinatorModifyCell, VisitStatusCell } from "../reservation-cargo/visit-cells";
@@ -57,8 +58,12 @@ export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
 
   // Bills of Lading assigned to me and not declined; units only reached through an old reservation aren't offered.
   const upcoming = useMemo(() => toBlRows(bills, (bl) => bl.assignments.some((a) => a.status !== "DECLINED")), [bills]);
-  const ongoing = useMemo(() => toUnitRows(bills, "ongoing"), [bills]);
-  const completed = useMemo(() => toUnitRows(bills, "completed"), [bills]);
+  const ongoing = useMemo(() => toReservationRows(bills, "ongoing"), [bills]);
+  const completed = useMemo(() => toReservationRows(bills, "completed"), [bills]);
+  // "View all" on an Ongoing or Completed row.
+  const units = useReservationUnits(useMemo(() => [...ongoing, ...completed], [ongoing, completed]));
+  const ongoingColumns = useMemo(() => ongoingReservationColumns(units.open), [units.open]);
+  const completedColumns = useMemo(() => [...reservationColumns("bco", units.open), ...pickedUpColumns], [units.open]);
 
   const respond = useCallback(async (bl: string, decision: "ACCEPT" | "DECLINE") => {
     setBusyBl(bl);
@@ -109,14 +114,15 @@ export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
           <DataTable columns={upcomingColumns} data={upcoming} searchPlaceholder="Search Bill of Lading or cargo unit..." />
         </TabsContent>
         <TabsContent value="ongoing">
-          <DataTable columns={ONGOING_COLUMNS} data={ongoing} />
+          <DataTable columns={ongoingColumns} data={ongoing} />
         </TabsContent>
         <TabsContent value="completed">
-          <DataTable columns={COMPLETED_COLUMNS} data={completed} />
+          <DataTable columns={completedColumns} data={completed} />
         </TabsContent>
       </Tabs>
 
       <BlUnitsDialog bl={viewing.bl} onClose={viewing.close} />
+      {units.dialog}
       <DeclineBlDialog
         billOfLading={declining}
         busy={declining !== null && busyBl === declining}
@@ -221,18 +227,18 @@ function DeclineBlDialog({
   );
 }
 
-const ONGOING_COLUMNS: ColumnDef<UnitRow>[] = [
-  ...unitColumns("bco"),
-  {
-    id: "status",
-    header: () => <div className="text-center">Status</div>,
-    cell: ({ row }) => <VisitStatusCell unit={asVisitUnit(row.original)} />,
-  },
-  {
-    id: "modify",
-    header: () => <div className="text-center">Modify Reservation</div>,
-    cell: ({ row }) => <CoordinatorModifyCell unit={asVisitUnit(row.original)} />,
-  },
-];
-
-const COMPLETED_COLUMNS: ColumnDef<UnitRow>[] = [...unitColumns("bco"), ...pickedUpColumns];
+function ongoingReservationColumns(onViewUnits: (key: string) => void): ColumnDef<ReservationRow>[] {
+  return [
+    ...reservationColumns("bco", onViewUnits),
+    {
+      id: "status",
+      header: () => <div className="text-center">Status</div>,
+      cell: ({ row }) => <VisitStatusCell unit={asVisitUnit(row.original.first)} />,
+    },
+    {
+      id: "modify",
+      header: () => <div className="text-center">Modify Reservation</div>,
+      cell: ({ row }) => <CoordinatorModifyCell unit={asVisitUnit(row.original.first)} />,
+    },
+  ];
+}
