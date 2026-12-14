@@ -55,7 +55,7 @@ export const listClosures = (terminalId?: string, includeDeleted?: boolean) =>
 export const listOutages = (terminalId?: string, includeDeleted?: boolean) =>
     request<TerminalResourceDomian[]>("GET", listPath("/listOutages", terminalId, includeDeleted));
 
-// Creates take a flat record plus terminalId, e.g. { terminalId: "NNMT", name: "Gang A" }, and
+// Creates take a flat record plus terminalId, e.g. { terminalId: "NHMT", name: "Gang A" }, and
 // return the stored item.
 export const createTerminalResource = (terminalResource: TerminalResourceDomian) =>
     request<TerminalResourceDomian>("POST", "/createTerminalResource", terminalResource);

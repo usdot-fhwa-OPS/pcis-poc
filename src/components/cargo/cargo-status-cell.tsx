@@ -2,7 +2,8 @@
 
 import { ChevronDown } from "lucide-react"
 import { useEffect, useState } from "react"
-import { Button } from "../ui/button"
+import { cn } from "../../lib/utils"
+import { Badge, badgeVariants } from "../ui/badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,33 +18,8 @@ import {
   CargoStatus,
   toCargoStatus,
 } from "./cargo-availability"
+import { BADGE_SHAPE, CARGO_STATUS_COLORS } from "./cargo-badge-styles"
 import { saveCargoUnit } from "./cargo-units-client"
-
-const STATUS_STYLES: Record<
-  CargoStatus,
-  { badge: string; interactive?: string }
-> = {
-  "On-Ship": {
-    badge: "rounded-md border-slate-300 bg-slate-100 text-slate-800",
-    interactive: "hover:bg-slate-200",
-  },
-  Discharged: {
-    badge: "rounded-full border-slate-300 bg-slate-100 text-slate-800",
-    interactive: "bg-slate-200",
-  },
-  "In-Yard": {
-    badge: "rounded-md border-blue-300 bg-blue-100 text-blue-900",
-    interactive: "hover:bg-blue-200",
-  },
-  "Undergoing Inspection": {
-    badge: "rounded-md border-amber-300 bg-amber-100 text-amber-900",
-    interactive: "hover:bg-amber-200",
-  },
-  Released: {
-      badge: "rounded-full border-emerald-300 bg-emerald-100 text-emerald-900",
-      interactive: "hover:bg-emerald-200"
-  },
-}
 
 interface CargoStatusCellProps {
   cargoUnitID: string
@@ -93,37 +69,22 @@ export function CargoStatusCell({
     }
   }
 
-  const currentStyle = STATUS_STYLES[status]
-
-  const statusPill = (
-    <span className="inline-flex items-center gap-2">
-      <span>{status}</span>
-    </span>
-  )
+  const color = CARGO_STATUS_COLORS[status]
 
   if (isLocked) {
-    return (
-      <span
-        className={`inline-flex items-center border px-2.5 py-1 text-xs font-medium ${currentStyle.badge}`}
-      >
-        {statusPill}
-      </span>
-    )
+    return <Badge className={cn(BADGE_SHAPE, color)}>{status}</Badge>
   }
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={isSaving}>
-        <Button
-          variant="outline"
-          size="sm"
-          className={`gap-1.5 font-medium ${currentStyle.badge} ${
-            currentStyle.interactive ?? ""
-          }`}
+        <button
+          type="button"
+          className={cn(badgeVariants(), BADGE_SHAPE, color, "gap-1 cursor-pointer disabled:cursor-default disabled:opacity-60")}
         >
-          {statusPill}
+          {status}
           <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-        </Button>
+        </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56">
         <DropdownMenuLabel>Cargo Status</DropdownMenuLabel>

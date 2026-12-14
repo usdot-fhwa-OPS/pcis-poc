@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ColumnDef } from "@tanstack/react-table";
-import { Check, Pencil, XIcon } from "lucide-react";
+import { Check, Pencil, TriangleAlert, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { DataTable } from "../terminal-bookings/data-table.tsx";
 import { AcceptReservationDialog } from "../reservations/approve-reservation";
 import { DenyReservationDialog } from "./deny-reservation-dialog";
 import { ModifyReservationDialog } from "./modify-reservation-dialog";
-import { GangOption, listReservationRequests, ReservationForReview } from "./reservation-manager-client";
-import { formatDuration, formatReservationTime } from "./reservation-format";
+import { EquipmentUnitOption, GangOption, listReservationRequests, ReservationForReview } from "./reservation-manager-client";
+import { cargoUnitsLabel, equipmentLabel, formatDuration, formatReservationTime } from "./reservation-format";
+import { CargoUnitsDialog, CargoUnitsSummary } from "./cargo-units-dialog";
 
 type ReviewAction = { type: "accept" | "modify" | "deny"; reservation: ReservationForReview };
 
 type ReviewRow = {
   reservation: ReservationForReview;
+  billOfLading: string;
   confirmationCode: string;
   cargoUnitID: string;
-  vesselID: string;
   bcoName: string;
+  bcoEmail: string;
   transopName: string;
   transopEmail: string;
   startAt: string;
@@ -24,18 +26,29 @@ type ReviewRow = {
   durationMins: number;
 };
 
+const unique = (values: (string | null | undefined)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))];
+
 function toRow(reservation: ReservationForReview): ReviewRow {
   const first = reservation.moves[0];
+  const described = reservation.describedUnits;
+  const candidates = described?.candidates ?? [];
+  const moveEmails = unique(reservation.moves.map((m) => m.bcoEmail));
   return {
     reservation,
+    billOfLading:
+      reservation.billOfLading ?? described?.billOfLading ?? (unique(reservation.moves.map((m) => m.billOfLading)).join(", ") || "—"),
     confirmationCode: reservation.confirmationCode,
-    cargoUnitID: reservation.moves.map((m) => m.cargoUnitID).join(", "),
-    vesselID: [...new Set(reservation.moves.map((m) => m.vesselID).filter(Boolean))].join(", "),
-    bcoName: [...new Set(reservation.moves.map((m) => m.bcoName).filter(Boolean))].join(", "),
+    // The Bill of Lading has its own column, so a "Describe units" request just says how many.
+    cargoUnitID: described
+      ? `${described.quantity} unit${described.quantity === 1 ? "" : "s"} (not yet picked)`
+      : cargoUnitsLabel(reservation),
+    bcoName: unique([...reservation.moves.map((m) => m.bcoName), ...candidates.map((c) => c.bcoName)]).join(", "),
+    // Unit records carry the BCO's email; a "Describe units" request has the emails saved on the reservation.
+    bcoEmail: (moveEmails.length ? moveEmails : reservation.cargoOwnerEmails ?? []).join(", "),
     transopName: first?.transopName || reservation.requestingUserName || "",
     transopEmail: reservation.requestingUserEmail,
     startAt: reservation.startAt,
-    equipment: reservation.moves.map((m) => m.equipmentLabel).join(", "),
+    equipment: equipmentLabel(reservation),
     durationMins: reservation.durationMins,
   };
 }
@@ -51,15 +64,19 @@ type ReservationReviewQueueProps = {
 export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueueProps) {
   const [reservations, setReservations] = useState<ReservationForReview[]>([]);
   const [gangsByTerminal, setGangsByTerminal] = useState<Record<string, GangOption[]>>({});
+  const [unitsByTerminal, setUnitsByTerminal] = useState<Record<string, EquipmentUnitOption[]>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [action, setAction] = useState<ReviewAction | null>(null);
+  // "View all" keeps the request's ID and reads the latest copy, so the list updates live.
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const result = await listReservationRequests();
       setReservations(result.items);
       setGangsByTerminal(result.gangs);
+      setUnitsByTerminal(result.equipmentUnits);
       setError(undefined);
     } catch (e) {
       setError((e as Error).message);
@@ -80,10 +97,28 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
 
   const columns = useMemo<ColumnDef<ReviewRow>[]>(
     () => [
+      { accessorKey: "billOfLading", header: "Bill of Lading" },
+      {
+        accessorKey: "cargoUnitID",
+        header: "Cargo Units",
+        cell: ({ row }) => {
+          const reservation = row.original.reservation;
+          // A "Describe units" request names no units until the TO picks them.
+          if (reservation.describedUnits) return <CargoUnitsSummary ids={[]} heading={row.original.cargoUnitID} />;
+          return <CargoUnitsSummary ids={reservation.moves.map((m) => m.cargoUnitID)} onView={() => setViewingId(reservation.reservationId)} />;
+        },
+      },
       { accessorKey: "confirmationCode", header: "Confirmation Code" },
-      { accessorKey: "cargoUnitID", header: "Cargo Unit ID" },
-      { accessorKey: "vesselID", header: "Vessel ID" },
-      { accessorKey: "bcoName", header: "BCO" },
+      {
+        accessorKey: "bcoName",
+        header: "BCO",
+        cell: ({ row }) => (
+          <div>
+            <p>{row.original.bcoName || "—"}</p>
+            <p className="text-xs text-gray-500 break-all">{row.original.bcoEmail}</p>
+          </div>
+        ),
+      },
       {
         accessorKey: "transopName",
         header: "Transportation Coordinator",
@@ -110,17 +145,29 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
         header: () => <div className="text-center">Review</div>,
         cell: ({ row }) => {
           const reservation = row.original.reservation;
+          // A request whose units have moved on (the BCO unassigned one, say) can only be denied.
+          const problems = reservation.unitProblems ?? [];
+          const stale = problems.length > 0;
           return (
-            <div className="min-w-[260px] flex gap-2 justify-center">
-              <Button size="sm" className="bg-green-600 hover:bg-green-600/90" onClick={() => setAction({ type: "accept", reservation })}>
-                <Check className="inline-block h-4 w-4" />Accept
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setAction({ type: "modify", reservation })}>
-                <Pencil className="inline-block h-4 w-4" />Modify
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => setAction({ type: "deny", reservation })}>
-                <XIcon className="inline-block h-4 w-4" />Deny
-              </Button>
+            <div className="min-w-[260px] grid gap-1.5">
+              <div className="flex gap-2 justify-center">
+                <Button size="sm" className="bg-green-600 hover:bg-green-600/90" disabled={stale} onClick={() => setAction({ type: "accept", reservation })}>
+                  <Check className="inline-block h-4 w-4" />Accept
+                </Button>
+                <Button size="sm" variant="outline" disabled={stale} onClick={() => setAction({ type: "modify", reservation })}>
+                  <Pencil className="inline-block h-4 w-4" />Modify
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => setAction({ type: "deny", reservation })}>
+                  <XIcon className="inline-block h-4 w-4" />Deny
+                </Button>
+              </div>
+              {stale && (
+                <p className="max-w-[260px] text-xs text-amber-700">
+                  <TriangleAlert className="inline-block size-3.5 mr-1 align-[-2px]" />
+                  {problems[0]}
+                  {problems.length > 1 ? ` (+${problems.length - 1} more)` : ""} Deny only.
+                </p>
+              )}
             </div>
           );
         },
@@ -130,7 +177,12 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
   );
 
   const rows = useMemo(() => reservations.map(toRow), [reservations]);
-  const actionGangs = action ? gangsByTerminal[action.reservation.terminalId] ?? [] : [];
+  // The open dialog shows the latest copy of its request, so live updates (a unit's status, an outage) show while
+  // it's open. The form inside keeps its own inputs: the dialogs are keyed by reservation ID.
+  const current = action ? reservations.find((r) => r.reservationId === action.reservation.reservationId) ?? action.reservation : null;
+  const viewing = viewingId ? reservations.find((r) => r.reservationId === viewingId) ?? null : null;
+  const actionGangs = current ? gangsByTerminal[current.terminalId] ?? [] : [];
+  const actionUnits = current ? unitsByTerminal[current.terminalId] ?? [] : [];
 
   return (
     <>
@@ -139,19 +191,35 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
       <DataTable columns={columns} data={rows} />
 
       <AcceptReservationDialog
-        reservation={action?.type === "accept" ? action.reservation : null}
+        reservation={action?.type === "accept" ? current : null}
         gangs={actionGangs}
+        equipmentUnits={actionUnits}
         onClose={closeAction}
         onDone={finishAction}
       />
       <ModifyReservationDialog
-        reservation={action?.type === "modify" ? action.reservation : null}
+        reservation={action?.type === "modify" ? current : null}
         gangs={actionGangs}
+        equipmentUnits={actionUnits}
         onClose={closeAction}
         onDone={finishAction}
       />
+      <CargoUnitsDialog
+        open={viewing !== null}
+        title={`Cargo Units on ${viewing?.confirmationCode ?? ""}`}
+        units={(viewing?.moves ?? []).map((m) => ({
+          cargoUnitID: m.cargoUnitID,
+          containerStatus: m.containerStatus,
+          holds: m.holds,
+          yardBlock: m.yardBlock,
+          weight: m.weight,
+          weightUnit: m.weightUnit,
+          hazmatClass: m.hazmatClass,
+        }))}
+        onClose={() => setViewingId(null)}
+      />
       <DenyReservationDialog
-        reservation={action?.type === "deny" ? action.reservation : null}
+        reservation={action?.type === "deny" ? current : null}
         onClose={closeAction}
         onDone={finishAction}
       />

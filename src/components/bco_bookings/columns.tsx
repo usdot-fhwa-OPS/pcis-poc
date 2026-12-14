@@ -11,6 +11,7 @@ import { format } from "date-fns";
 
 import TransportationCoordinator from "./assign_transportation_operator.tsx";
 import { saveCargoUnit } from "../cargo/cargo-units-client.tsx";
+import { VisitStatusOr } from "../reservation-cargo/visit-cells.tsx";
 
 import { CargoStatusBadge } from "./cargo-status-badge.tsx";
 import { HoldsBadges } from "../cargo/holds-badges.tsx";
@@ -143,15 +144,20 @@ export const OngoingColumn = (): ColumnDef<any>[] => {
         const isLate = status === "Late for Pick Up"; // Check if status is "Late"
   
         return (
-          <div className="w-[150px] flex justify-center">
-          <span
-            className={`px-2 py-1 text-sm font-bold rounded-md bg-gray-300 w-full ${
-              isLate ? "text-red-500" : "text-black"
-            } text-center whitespace-normal break-words`}
-          >
-            {status}
-          </span>
-        </div>
+          <VisitStatusOr
+            cargoUnitID={row.original.cargoUnitID}
+            fallback={
+              <div className="w-[150px] flex justify-center">
+                <span
+                  className={`px-2 py-1 text-sm font-bold rounded-md bg-gray-300 w-full ${
+                    isLate ? "text-red-500" : "text-black"
+                  } text-center whitespace-normal break-words`}
+                >
+                  {status}
+                </span>
+              </div>
+            }
+          />
         );
       },
     },
