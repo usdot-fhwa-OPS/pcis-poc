@@ -370,6 +370,9 @@ async function approve(event) {
               "isTransportationNotify": "FALSE",
               "origin": existingHazardousCargo.origin,
               "reservationStatus": 'unassigned',
+              "assignmentStatus": "UNASSIGNED",
+              // Written by the berth manifest import (older hazardous rows don't have it).
+              ...(existingHazardousCargo.terminalID ? { "terminalID": existingHazardousCargo.terminalID } : {}),
               "updatedAt": nowIso,
               "vesselID": existingHazardousCargo.vesselId,
               "documentsChecked": "TRUE",

@@ -1,13 +1,13 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { createReservationTrackingRoutes, cognitoUserLookup, NOT_FOUND } from "./reservation-tracking.mjs";
+import { createReservationTrackingRoutes, cognitoUserLookup, NOT_FOUND, terminalNote } from "./reservation-tracking.mjs";
 
 const response = (statusCode, body) => ({ statusCode, body });
 
 const RESERVATION = {
   reservationId: "r1",
   confirmationCode: "PCIS-AB12-CD34",
-  terminalId: "NNMT",
+  terminalId: "NHMT",
   status: "CONFIRMED",
   modifiedByTerminal: true,
   startAt: "2026-11-20T14:00:00.000Z",
@@ -38,7 +38,7 @@ const CARGO = {
   "MSCU-2": { cargoUnitID: "MSCU-2", billOfLading: "BL-888", vesselID: "1002", containerStatus: "On-Ship" },
 };
 const BERTH_CONFIG = {
-  NNMT: { terminalId: "NNMT", terminalName: "Newport News Marine Terminal", address: "25th St & Warwick Blvd Newport News, VA 23607", timezone: "America/New_York", terminalEmail: "ops@example.com", overtimeRatePerHour: "250" },
+  NHMT: { terminalId: "NHMT", terminalName: "North Harbor Marine Terminal", address: "100 Example Pier Rd, Anytown, VA 00000", timezone: "America/New_York", terminalEmail: "ops@example.com", overtimeRatePerHour: "250" },
 };
 const PEOPLE = {
   "to@example.com": { name: "Carlos Martinez", role: "Terminal Operator" },
@@ -81,20 +81,22 @@ describe("POST /public/track", () => {
       status: "CONFIRMED",
       modifiedByTerminal: true,
       updatedAt: "2026-11-19T16:00:00.000Z",
-      terminal: { id: "NNMT", name: "Newport News Marine Terminal", address: "25th St & Warwick Blvd Newport News, VA 23607", timezone: "America/New_York" },
+      terminal: { id: "NHMT", name: "North Harbor Marine Terminal", address: "100 Example Pier Rd, Anytown, VA 00000", timezone: "America/New_York" },
       window: { start: "2026-11-20T14:00:00.000Z", end: "2026-11-20T15:30:00.000Z" },
       requestedStartAt: "2026-11-20T13:00:00.000Z",
+      denialReason: null,
+      terminalNote: null,
       twicEscortRequired: true,
       driver: { name: "Robert Brown" },
       equipment: ["Forklift", "Crane"],
       cargoUnits: [
         {
-          cargoUnitID: "HLCU-1", equipmentType: "Forklift", vessel: "MV Pacific Star", origin: "Oakland", destination: "Norfolk",
+          cargoUnitID: "HLCU-1", quantity: 1, description: null, equipmentType: "Forklift", vessel: "MV Pacific Star", origin: "Oakland", destination: "Norfolk",
           weight: 4800, weightUnit: "lbs", hazmatClass: "3", unNumber: "UN1993", containerStatus: "On-Dock", location: "4-A",
           arrivalDate: "11/16/2026", pickupStatus: "Pending Pick Up", bcoName: "Dave Park", transportationCoordinatorName: "Jessica Taylor",
         },
         {
-          cargoUnitID: "MSCU-2", equipmentType: "Crane", vessel: "1002", origin: null, destination: null,
+          cargoUnitID: "MSCU-2", quantity: 1, description: null, equipmentType: "Crane", vessel: "1002", origin: null, destination: null,
           weight: null, weightUnit: null, hazmatClass: null, unNumber: null, containerStatus: "On-Ship", location: null,
           arrivalDate: null, pickupStatus: null, bcoName: null, transportationCoordinatorName: null,
         },
@@ -157,6 +159,34 @@ describe("POST /public/track", () => {
     assert.equal(res.body.twicEscortRequired, null);
   });
 
+  test("a 'Describe units' visit is found by its BL and shows the quantity and description, with no unit ID", async () => {
+    const moves = [{ moveId: "d1", reservationId: "r1", billOfLading: "BL-900", quantity: 3, description: "any 3 crates", equipmentType: "Forklift", sequence: 1 }];
+    const res = await track(fakeDb({ moves }), { code: "PCIS-AB12-CD34", factor: "bl-900" });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.matchedCargoUnitIDs, []);
+    assert.equal(res.body.cargoUnits.length, 1);
+    assert.equal(res.body.cargoUnits[0].cargoUnitID, null);
+    assert.equal(res.body.cargoUnits[0].quantity, 3);
+    assert.equal(res.body.cargoUnits[0].description, "any 3 crates");
+    assert.equal(JSON.stringify(res.body).includes("BL-900"), false, "the BL itself never leaves the route");
+  });
+
+  test("a denied request shows the terminal's reason; other statuses show none", async () => {
+    const denied = { ...RESERVATION, status: "DENIED", deniedReason: "Not enough information about the units" };
+    let res = await track(fakeDb({ reservations: [denied] }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
+    assert.equal(res.body.denialReason, "Not enough information about the units");
+    const events = [{ eventId: "e9", reservationId: "r1", type: "DENIED", actorEmail: "to@example.com", createdAt: "2026-11-19T17:00:00.000Z", data: { status: "DENIED", reason: "From the event" } }];
+    res = await track(fakeDb({ reservations: [{ ...RESERVATION, status: "DENIED" }], events }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
+    assert.equal(res.body.denialReason, "From the event", "older denials read the reason from the DENIED event");
+    res = await track(fakeDb({ reservations: [{ ...RESERVATION, deniedReason: "stale" }] }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
+    assert.equal(res.body.denialReason, null);
+  });
+
+  test("the visit's equipment list comes from the reservation when the terminal set it", async () => {
+    const res = await track(fakeDb({ reservations: [{ ...RESERVATION, equipmentTypes: ["Forklift", "Heavy-Lift Crane"] }] }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
+    assert.deepEqual(res.body.equipment, ["Forklift", "Heavy-Lift Crane"]);
+  });
+
   test("a confirmed visit shows its window even without confirmedAt", async () => {
     const res = await track(fakeDb({ reservations: [{ ...RESERVATION, status: "CONFIRMED" }] }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
     assert.deepEqual(res.body.window, { start: RESERVATION.startAt, end: RESERVATION.endAt });
@@ -194,7 +224,7 @@ describe("POST /public/track", () => {
 
   test("a terminal with no BerthConfig record returns null name, address and time zone", async () => {
     const res = await track(fakeDb({ berthConfig: {} }), { code: "PCIS-AB12-CD34", factor: "HLCU-1" });
-    assert.deepEqual(res.body.terminal, { id: "NNMT", name: null, address: null, timezone: null });
+    assert.deepEqual(res.body.terminal, { id: "NHMT", name: null, address: null, timezone: null });
   });
 
   test("an actor the lookup can't find shows as null, and the lookup runs once per person", async () => {
@@ -224,6 +254,31 @@ describe("POST /public/track", () => {
     } finally {
       console.error = original;
     }
+  });
+});
+
+describe("terminalNote", () => {
+  const ev = (type, createdAt, data = {}) => ({ type, createdAt, data });
+
+  test("a No Show or a terminal cancel shows the TO's note; a TC's cancel doesn't", () => {
+    assert.deepEqual(terminalNote({ status: "NO_SHOW", outcomeNote: "No call", outcomeAt: "T1" }, []), { kind: "NO_SHOW", note: "No call", at: "T1" });
+    assert.equal(terminalNote({ status: "NO_SHOW" }, []), null);
+    assert.deepEqual(
+      terminalNote({ status: "CANCELLED", cancelNote: "Crane down", cancelledByRole: "TERMINAL_OPERATOR", cancelledAt: "T2" }, []),
+      { kind: "CANCELLED", note: "Crane down", at: "T2" }
+    );
+    assert.equal(terminalNote({ status: "CANCELLED", cancelNote: "Not needed", cancelledByRole: "TRANSPORTATION_COORDINATOR" }, []), null);
+  });
+
+  test("a reschedule note shows while that reschedule is the latest time change", () => {
+    assert.deepEqual(terminalNote({ status: "CONFIRMED", rescheduleNote: "Coming at 3", rescheduledAt: "T3" }, []), {
+      kind: "RESCHEDULED", note: "Coming at 3", at: "T3",
+    });
+    const rescheduled = ev("CHANGE_REQUESTED", "2026-12-01T10:00:00Z", { resolution: "RESCHEDULED", note: "Traffic" });
+    assert.deepEqual(terminalNote({ status: "IN_PROGRESS" }, [rescheduled]), { kind: "RESCHEDULED", note: "Traffic", at: "2026-12-01T10:00:00Z" });
+    assert.equal(terminalNote({ status: "CONFIRMED" }, [rescheduled, ev("CHANGE_ACCEPTED", "2026-12-01T11:00:00Z")]), null, "moved again since");
+    assert.equal(terminalNote({ status: "CONFIRMED" }, [ev("CHANGE_REQUESTED", "2026-12-01T10:00:00Z", { pending: true, note: "TC's own note" })]), null);
+    assert.equal(terminalNote({ status: "DENIED", rescheduleNote: "x" }, []), null);
   });
 });
 

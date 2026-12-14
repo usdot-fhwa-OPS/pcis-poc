@@ -9,6 +9,7 @@ import {
   TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { AdminGetUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
+import { reservationGuardMessage } from "./reservation-guard.mjs";
 
 
 const CARGO_UNITS_TABLE = process.env.CARGO_UNITS_TABLE || "CargoUnits";
@@ -823,11 +824,27 @@ function getActiveHolds(holds) {
     .map(([name]) => name)
 }
 
+// The BCO → TC assignment is tracked in its own field, assignmentStatus (UNASSIGNED → PENDING → ACCEPTED; a decline
+// goes back to UNASSIGNED). Today's screens still assign, accept and decline by writing these old reservationStatus
+// values, so the server derives assignmentStatus from them. Visit statuses (Pending Pick Up and so on) leave it as is:
+// the unit stays ACCEPTED for the whole visit, and the visit itself lives in the Reservations tables.
+export const ASSIGNMENT_STATUS_BY_LEGACY_STATUS = {
+  unassigned: "UNASSIGNED",
+  "Pending Transportation Coordinator Approval": "PENDING",
+  "Pending Reservation": "ACCEPTED",
+};
+
+// Only the server sets assignmentStatus; a value sent by the client is dropped.
+export function withAssignmentStatus({ assignmentStatus: _fromClient, ...record }) {
+  const assignmentStatus = ASSIGNMENT_STATUS_BY_LEGACY_STATUS[record.reservationStatus];
+  return assignmentStatus ? { ...record, assignmentStatus } : record;
+}
+
 async function saveCargoUnit(event, cognitoGroups) {
   const body = event.body
   if (!body) return response(400, { message: "Cargo Unit is required" })
   const nowIso = new Date().toISOString()
-  let record = JSON.parse(body)
+  let record = withAssignmentStatus(JSON.parse(body))
 
   // Only terminal operators may change holds or containerStatus.
   if (!isTerminalOperator(cognitoGroups)) {
@@ -872,6 +889,12 @@ async function saveCargoUnit(event, cognitoGroups) {
         })
       }
     }
+
+    // A unit on an active reservation stays with its Transportation Coordinator (see reservation-guard.mjs).
+    const guardMessage = await reservationGuardMessage(dynamo, existingRecItem, { ...existingRecItem, ...record }, {
+      isTerminalOperator: Array.isArray(cognitoGroups) && isTerminalOperator(cognitoGroups),
+    })
+    if (guardMessage) return response(409, { message: guardMessage })
 
     existingRecItem.updatedAt = nowIso
     existingRecItem.createdAt = existingRec.Item.createdAt

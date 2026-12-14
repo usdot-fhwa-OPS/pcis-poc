@@ -90,11 +90,11 @@ const TOKENS = {
   bco: { username: "bco1", "cognito:groups": ["pcis_Beneficial_Cargo_Owner"] },
 };
 const USERS = {
-  to1: { email: "to@nnmt.test", "custom:terminalId": "NNMT" },
-  to2: { email: "to@both.test", "custom:terminalId": "NNMT, PMT" },
+  to1: { email: "to@nnmt.test", "custom:terminalId": "NHMT" },
+  to2: { email: "to@both.test", "custom:terminalId": "NHMT, SHMT" },
   to3: { email: "to@none.test" },
   to4: { email: "to@nmt.test", "custom:terminalId": "NMT" },
-  bco1: { email: "bco@x.test", "custom:terminalId": "NNMT" },
+  bco1: { email: "bco@x.test", "custom:terminalId": "NHMT" },
 };
 
 let db;
@@ -112,7 +112,7 @@ function call(route, { token = "to-nnmt", body, qs } = {}) {
 }
 
 function item(sk, record, extra = {}) {
-  return { terminalId: "NNMT", sk, record, createdAt: "2026-11-01T00:00:00Z", createdBy: "seed", ...extra };
+  return { terminalId: "NHMT", sk, record, createdAt: "2026-11-01T00:00:00Z", createdBy: "seed", ...extra };
 }
 
 beforeEach(() => {
@@ -130,7 +130,7 @@ beforeEach(() => {
   db.seed(item("EQTYPE#CRANE", { entityType: "EQTYPE", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: true }));
   db.seed(item("UNIT#u1", { entityType: "UNIT", unitId: "u1", name: "Forklift 1", equipmentType: "Forklift", inService: true }));
   db.seed(item("GANG#g1", { entityType: "GANG", gangId: "g1", name: "Gang A", equipmentType: ["FORKLIFT"], active: true }));
-  db.seed({ terminalId: "PMT", sk: "EQTYPE#CRANE", record: { entityType: "EQTYPE", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: true } });
+  db.seed({ terminalId: "SHMT", sk: "EQTYPE#CRANE", record: { entityType: "EQTYPE", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90, active: true } });
 });
 
 describe("authentication and access", () => {
@@ -152,13 +152,13 @@ describe("authentication and access", () => {
     assert.equal((await call("GET /listUnits", { token: "to-none" })).status, 403);
   });
 
-  test("terminal match is exact, not a substring: NMT can't write to NNMT", async () => {
-    const r = await call("POST /createClosure", { token: "to-nmt", body: { terminalId: "NNMT", date: "2026-12-24", reason: "Eve" } });
+  test("terminal match is exact, not a substring: NMT can't write to NHMT", async () => {
+    const r = await call("POST /createClosure", { token: "to-nmt", body: { terminalId: "NHMT", date: "2026-12-24", reason: "Eve" } });
     assert.equal(r.status, 403);
   });
 
   test("parseTerminalIds trims and drops blanks", () => {
-    assert.deepEqual(parseTerminalIds(" NNMT, PMT ,,"), ["NNMT", "PMT"]);
+    assert.deepEqual(parseTerminalIds(" NHMT, SHMT ,,"), ["NHMT", "SHMT"]);
   });
 
   test("unknown routes are 404 before auth", async () => {
@@ -170,18 +170,18 @@ describe("lists", () => {
   test("a user with two terminals gets both, one query each, across pages", async () => {
     const r = await call("GET /listEquipemnts", { token: "to-two" });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body.map((i) => `${i.terminalId}:${i.sk}`).sort(), ["NNMT:EQTYPE#CRANE", "NNMT:EQTYPE#FORKLIFT", "PMT:EQTYPE#CRANE"]);
+    assert.deepEqual(r.body.map((i) => `${i.terminalId}:${i.sk}`).sort(), ["NHMT:EQTYPE#CRANE", "NHMT:EQTYPE#FORKLIFT", "SHMT:EQTYPE#CRANE"]);
   });
 
   test("?terminalId narrows to one terminal and is access-checked", async () => {
-    const r = await call("GET /listEquipemnts", { token: "to-two", qs: { terminalId: "PMT" } });
+    const r = await call("GET /listEquipemnts", { token: "to-two", qs: { terminalId: "SHMT" } });
     assert.deepEqual(r.body.map((i) => i.sk), ["EQTYPE#CRANE"]);
-    assert.equal((await call("GET /listEquipemnts", { qs: { terminalId: "PMT" } })).status, 403);
+    assert.equal((await call("GET /listEquipemnts", { qs: { terminalId: "SHMT" } })).status, 403);
   });
 
   test("deleted and record-less items are hidden unless includeDeleted=true", async () => {
     db.seed(item("GANG#old", { entityType: "GANG", gangId: "old", name: "Old", equipmentTypes: ["CRANE"], active: false }, { deletedAt: "x" }));
-    db.seed({ terminalId: "NNMT", sk: "GANG#broken", createdAt: "x" });
+    db.seed({ terminalId: "NHMT", sk: "GANG#broken", createdAt: "x" });
     assert.deepEqual((await call("GET /listGangs")).body.map((i) => i.sk), ["GANG#g1"]);
     assert.deepEqual((await call("GET /listGangs", { qs: { includeDeleted: "true" } })).body.map((i) => i.sk).sort(), ["GANG#g1", "GANG#old"]);
   });
@@ -196,7 +196,7 @@ describe("lists", () => {
 
 describe("equipment types", () => {
   test("create normalizes the code, fills defaults and returns the item", async () => {
-    const r = await call("POST /createEquipment", { body: { terminalId: "NNMT", equipmentType: "Heavy-lift crane", label: "Heavy-Lift Crane", defaultDurationMins: "180" } });
+    const r = await call("POST /createEquipment", { body: { terminalId: "NHMT", equipmentType: "Heavy-lift crane", label: "Heavy-Lift Crane", defaultDurationMins: "180" } });
     assert.equal(r.status, 201);
     assert.equal(r.body.sk, "EQTYPE#HEAVY_LIFT_CRANE");
     assert.deepEqual(r.body.record, { entityType: "EQTYPE", equipmentType: "HEAVY_LIFT_CRANE", label: "Heavy-Lift Crane", defaultDurationMins: 180, active: true });
@@ -205,23 +205,23 @@ describe("equipment types", () => {
 
   test("gangsRequired is no longer stored, and an old value is dropped on save", async () => {
     db.seed(item("EQTYPE#OLD", { entityType: "EQTYPE", equipmentType: "OLD", label: "Old", defaultDurationMins: 30, gangsRequired: 2, active: true }));
-    const created = await call("POST /createEquipment", { body: { terminalId: "NNMT", equipmentType: "NEW", label: "New", defaultDurationMins: 30, gangsRequired: 3 } });
+    const created = await call("POST /createEquipment", { body: { terminalId: "NHMT", equipmentType: "NEW", label: "New", defaultDurationMins: 30, gangsRequired: 3 } });
     assert.equal(created.body.record.gangsRequired, undefined);
-    await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "EQTYPE#OLD", record: { label: "Older" } } });
-    assert.equal(db.get("NNMT", "EQTYPE#OLD").record.gangsRequired, undefined);
+    await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: "EQTYPE#OLD", record: { label: "Older" } } });
+    assert.equal(db.get("NHMT", "EQTYPE#OLD").record.gangsRequired, undefined);
   });
 
   test("a duplicate is 409, not 500", async () => {
-    const r = await call("POST /createEquipment", { body: { terminalId: "NNMT", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90 } });
+    const r = await call("POST /createEquipment", { body: { terminalId: "NHMT", equipmentType: "CRANE", label: "Crane", defaultDurationMins: 90 } });
     assert.equal(r.status, 409);
   });
 
   test("bad values are 400 with a message", async () => {
     for (const body of [
-      { terminalId: "NNMT", equipmentType: "X", label: "", defaultDurationMins: 60 },
-      { terminalId: "NNMT", equipmentType: "X", label: "X", defaultDurationMins: 0 },
-      { terminalId: "NNMT", equipmentType: "9X", label: "X", defaultDurationMins: 60 },
-      { terminalId: "NNMT", equipmentType: "X", label: "X", defaultDurationMins: 60, active: "yes" },
+      { terminalId: "NHMT", equipmentType: "X", label: "", defaultDurationMins: 60 },
+      { terminalId: "NHMT", equipmentType: "X", label: "X", defaultDurationMins: 0 },
+      { terminalId: "NHMT", equipmentType: "9X", label: "X", defaultDurationMins: 60 },
+      { terminalId: "NHMT", equipmentType: "X", label: "X", defaultDurationMins: 60, active: "yes" },
     ]) {
       const r = await call("POST /createEquipment", { body });
       assert.equal(r.status, 400, JSON.stringify(body));
@@ -230,25 +230,25 @@ describe("equipment types", () => {
   });
 
   test("can't delete a type that a unit uses; can after the unit is gone, and can re-create it", async () => {
-    let r = await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NNMT", sk: "EQTYPE#FORKLIFT" } });
+    let r = await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NHMT", sk: "EQTYPE#FORKLIFT" } });
     assert.equal(r.status, 409);
     assert.match(r.body.message, /Forklift 1/);
-    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NNMT", sk: "UNIT#u1" } })).status, 200);
-    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NNMT", sk: "EQTYPE#FORKLIFT" } })).status, 200);
-    const deleted = db.get("NNMT", "EQTYPE#FORKLIFT");
+    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NHMT", sk: "UNIT#u1" } })).status, 200);
+    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NHMT", sk: "EQTYPE#FORKLIFT" } })).status, 200);
+    const deleted = db.get("NHMT", "EQTYPE#FORKLIFT");
     assert.equal(deleted.record.active, false);
     assert.equal(deleted.deletedBy, "to@nnmt.test");
-    r = await call("POST /createEquipment", { body: { terminalId: "NNMT", equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 45 } });
+    r = await call("POST /createEquipment", { body: { terminalId: "NHMT", equipmentType: "FORKLIFT", label: "Forklift", defaultDurationMins: 45 } });
     assert.equal(r.status, 201);
-    assert.equal(db.get("NNMT", "EQTYPE#FORKLIFT").deletedAt, undefined);
+    assert.equal(db.get("NHMT", "EQTYPE#FORKLIFT").deletedAt, undefined);
   });
 });
 
 describe("save", () => {
   test("changes allowed fields, drops unknown ones, records who and when", async () => {
-    const r = await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "EQTYPE#CRANE", record: { defaultDurationMins: 120, hacked: true } } });
+    const r = await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: "EQTYPE#CRANE", record: { defaultDurationMins: 120, hacked: true } } });
     assert.equal(r.status, 200);
-    const saved = db.get("NNMT", "EQTYPE#CRANE");
+    const saved = db.get("NHMT", "EQTYPE#CRANE");
     assert.equal(saved.record.defaultDurationMins, 120);
     assert.equal(saved.record.hacked, undefined);
     assert.equal(saved.updatedBy, "to@nnmt.test");
@@ -262,39 +262,39 @@ describe("save", () => {
       ["UNIT#u1", { unitId: "other" }],
       ["GANG#g1", { gangId: "other" }],
     ]) {
-      assert.equal((await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk, record } })).status, 400, sk);
+      assert.equal((await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk, record } })).status, 400, sk);
     }
   });
 
   test("a deleted or missing record is 404", async () => {
-    assert.equal((await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "UNIT#nope", record: {} } })).status, 404);
+    assert.equal((await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: "UNIT#nope", record: {} } })).status, 404);
   });
 
   test("saving a legacy gang moves equipmentType to equipmentTypes", async () => {
-    await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "GANG#g1", record: { notes: "day crew" } } });
-    const g = db.get("NNMT", "GANG#g1").record;
+    await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: "GANG#g1", record: { notes: "day crew" } } });
+    const g = db.get("NHMT", "GANG#g1").record;
     assert.deepEqual(g.equipmentTypes, ["FORKLIFT"]);
     assert.equal(g.equipmentType, undefined);
     assert.equal(g.notes, "day crew");
   });
 
   test("saving a legacy unit normalizes its type code", async () => {
-    await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "UNIT#u1", record: { name: "Forklift One" } } });
-    assert.equal(db.get("NNMT", "UNIT#u1").record.equipmentType, "FORKLIFT");
+    await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: "UNIT#u1", record: { name: "Forklift One" } } });
+    assert.equal(db.get("NHMT", "UNIT#u1").record.equipmentType, "FORKLIFT");
   });
 
   test("a null optional field clears it", async () => {
-    await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "UNIT#u1", record: { defaultDurationMins: 30 } } });
-    assert.equal(db.get("NNMT", "UNIT#u1").record.defaultDurationMins, 30);
-    await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "UNIT#u1", record: { defaultDurationMins: null } } });
-    assert.equal(db.get("NNMT", "UNIT#u1").record.defaultDurationMins, undefined);
+    await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: "UNIT#u1", record: { defaultDurationMins: 30 } } });
+    assert.equal(db.get("NHMT", "UNIT#u1").record.defaultDurationMins, 30);
+    await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: "UNIT#u1", record: { defaultDurationMins: null } } });
+    assert.equal(db.get("NHMT", "UNIT#u1").record.defaultDurationMins, undefined);
   });
 });
 
 describe("units and gangs", () => {
   test("a unit's type must be an existing, active equipment type", async () => {
-    assert.equal((await call("POST /createUnit", { body: { terminalId: "NNMT", name: "Reach 1", equipmentType: "REACH_STACKER" } })).status, 400);
-    const r = await call("POST /createUnit", { body: { terminalId: "NNMT", name: "Crane 1", equipmentType: "crane" } });
+    assert.equal((await call("POST /createUnit", { body: { terminalId: "NHMT", name: "Reach 1", equipmentType: "REACH_STACKER" } })).status, 400);
+    const r = await call("POST /createUnit", { body: { terminalId: "NHMT", name: "Crane 1", equipmentType: "crane" } });
     assert.equal(r.status, 201);
     assert.match(r.body.sk, /^UNIT#[0-9a-f-]{36}$/);
     assert.equal(r.body.record.unitId, r.body.sk.slice(5));
@@ -302,65 +302,65 @@ describe("units and gangs", () => {
   });
 
   test("names are unique per terminal, ignoring case", async () => {
-    assert.equal((await call("POST /createUnit", { body: { terminalId: "NNMT", name: "forklift 1", equipmentType: "FORKLIFT" } })).status, 409);
-    assert.equal((await call("POST /createGang", { body: { terminalId: "NNMT", name: "GANG A", equipmentTypes: ["CRANE"] } })).status, 409);
+    assert.equal((await call("POST /createUnit", { body: { terminalId: "NHMT", name: "forklift 1", equipmentType: "FORKLIFT" } })).status, 409);
+    assert.equal((await call("POST /createGang", { body: { terminalId: "NHMT", name: "GANG A", equipmentTypes: ["CRANE"] } })).status, 409);
   });
 
   test("renaming a unit to its own name is fine", async () => {
-    assert.equal((await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: "UNIT#u1", record: { name: "Forklift 1" } } })).status, 200);
+    assert.equal((await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: "UNIT#u1", record: { name: "Forklift 1" } } })).status, 200);
   });
 
   test("a gang needs only a name; any equipment types listed must be known", async () => {
-    const plain = await call("POST /createGang", { body: { terminalId: "NNMT", name: "Gang C" } });
+    const plain = await call("POST /createGang", { body: { terminalId: "NHMT", name: "Gang C" } });
     assert.equal(plain.status, 201);
     assert.deepEqual(plain.body.record.equipmentTypes, []);
-    assert.equal((await call("POST /createGang", { body: { terminalId: "NNMT", name: "Gang B", equipmentTypes: ["BOAT"] } })).status, 400);
-    const r = await call("POST /createGang", { body: { terminalId: "NNMT", name: "Gang B", equipmentTypes: ["crane", "CRANE", "Forklift"] } });
+    assert.equal((await call("POST /createGang", { body: { terminalId: "NHMT", name: "Gang B", equipmentTypes: ["BOAT"] } })).status, 400);
+    const r = await call("POST /createGang", { body: { terminalId: "NHMT", name: "Gang B", equipmentTypes: ["crane", "CRANE", "Forklift"] } });
     assert.equal(r.status, 201);
     assert.deepEqual(r.body.record.equipmentTypes, ["CRANE", "FORKLIFT"]);
   });
 
   test("deleting a gang is soft", async () => {
-    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NNMT", sk: "GANG#g1" } })).status, 200);
-    const g = db.get("NNMT", "GANG#g1");
+    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NHMT", sk: "GANG#g1" } })).status, 200);
+    const g = db.get("NHMT", "GANG#g1");
     assert.equal(g.record.active, false);
     assert.equal(g.deletedAt, NOW.toISOString());
-    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NNMT", sk: "GANG#g1" } })).status, 404);
+    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NHMT", sk: "GANG#g1" } })).status, 404);
   });
 
   test("a record with no body is removed outright", async () => {
-    db.seed({ terminalId: "NNMT", sk: "GANG#broken", createdAt: "x" });
-    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NNMT", sk: "GANG#broken" } })).status, 200);
-    assert.equal(db.get("NNMT", "GANG#broken"), undefined);
+    db.seed({ terminalId: "NHMT", sk: "GANG#broken", createdAt: "x" });
+    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NHMT", sk: "GANG#broken" } })).status, 200);
+    assert.equal(db.get("NHMT", "GANG#broken"), undefined);
   });
 });
 
 describe("closures", () => {
   test("closed all day, or reduced hours that are sorted and can't overlap", async () => {
-    let r = await call("POST /createClosure", { body: { terminalId: "NNMT", date: "2026-12-25", reason: "Christmas" } });
+    let r = await call("POST /createClosure", { body: { terminalId: "NHMT", date: "2026-12-25", reason: "Christmas" } });
     assert.equal(r.status, 201);
     assert.equal(r.body.record.openIntervals, undefined);
-    r = await call("POST /createClosure", { body: { terminalId: "NNMT", date: "2026-12-24", reason: "Eve", openIntervals: [{ open: "13:00", close: "15:00" }, { open: "07:00", close: "12:00" }] } });
+    r = await call("POST /createClosure", { body: { terminalId: "NHMT", date: "2026-12-24", reason: "Eve", openIntervals: [{ open: "13:00", close: "15:00" }, { open: "07:00", close: "12:00" }] } });
     assert.deepEqual(r.body.record.openIntervals.map((i) => i.open), ["07:00", "13:00"]);
-    r = await call("POST /createClosure", { body: { terminalId: "NNMT", date: "2026-12-31", reason: "NYE", openIntervals: [{ open: "07:00", close: "12:00" }, { open: "11:00", close: "15:00" }] } });
+    r = await call("POST /createClosure", { body: { terminalId: "NHMT", date: "2026-12-31", reason: "NYE", openIntervals: [{ open: "07:00", close: "12:00" }, { open: "11:00", close: "15:00" }] } });
     assert.equal(r.status, 400);
   });
 
   test("bad dates and duplicate dates are refused", async () => {
-    assert.equal((await call("POST /createClosure", { body: { terminalId: "NNMT", date: "2026-02-30", reason: "x" } })).status, 400);
-    await call("POST /createClosure", { body: { terminalId: "NNMT", date: "2026-12-25", reason: "x" } });
-    assert.equal((await call("POST /createClosure", { body: { terminalId: "NNMT", date: "2026-12-25", reason: "y" } })).status, 409);
+    assert.equal((await call("POST /createClosure", { body: { terminalId: "NHMT", date: "2026-02-30", reason: "x" } })).status, 400);
+    await call("POST /createClosure", { body: { terminalId: "NHMT", date: "2026-12-25", reason: "x" } });
+    assert.equal((await call("POST /createClosure", { body: { terminalId: "NHMT", date: "2026-12-25", reason: "y" } })).status, 409);
   });
 
   test("deleting a closure removes it", async () => {
-    await call("POST /createClosure", { body: { terminalId: "NNMT", date: "2026-12-25", reason: "x" } });
-    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NNMT", sk: "CLOSURE#2026-12-25" } })).status, 200);
-    assert.equal(db.get("NNMT", "CLOSURE#2026-12-25"), undefined);
+    await call("POST /createClosure", { body: { terminalId: "NHMT", date: "2026-12-25", reason: "x" } });
+    assert.equal((await call("DELETE /deleteTerminalResource", { qs: { terminalId: "NHMT", sk: "CLOSURE#2026-12-25" } })).status, 200);
+    assert.equal(db.get("NHMT", "CLOSURE#2026-12-25"), undefined);
   });
 });
 
 describe("outages", () => {
-  const base = { terminalId: "NNMT", resourceType: "UNIT", resourceId: "u1", reason: "Maintenance", startAt: "2026-12-15T08:00", endAt: "2026-12-15T12:00:00" };
+  const base = { terminalId: "NHMT", resourceType: "UNIT", resourceId: "u1", reason: "Maintenance", startAt: "2026-12-15T08:00", endAt: "2026-12-15T12:00:00" };
 
   test("one-off outage on an existing unit, stored in local time", async () => {
     const r = await call("POST /createOutage", { body: base });
@@ -400,25 +400,25 @@ describe("outages", () => {
 
   test("saving recurrence: null turns a repeat into a one-off", async () => {
     const created = await call("POST /createOutage", { body: { ...base, recurrence: { frequency: "DAILY", interval: 1 } } });
-    const r = await call("PUT /saveTerminalResource", { body: { terminalId: "NNMT", sk: created.body.sk, record: { recurrence: null } } });
+    const r = await call("PUT /saveTerminalResource", { body: { terminalId: "NHMT", sk: created.body.sk, record: { recurrence: null } } });
     assert.equal(r.status, 200);
-    assert.equal(db.get("NNMT", created.body.sk).record.recurrence, undefined);
+    assert.equal(db.get("NHMT", created.body.sk).record.recurrence, undefined);
   });
 });
 
 describe("generic create", () => {
   test("dispatches on entityType and validates like the typed routes", async () => {
-    const r = await call("POST /createTerminalResource", { body: { terminalId: "NNMT", record: { entityType: "CLOSURE", date: "2027-01-01", reason: "New Year" } } });
+    const r = await call("POST /createTerminalResource", { body: { terminalId: "NHMT", record: { entityType: "CLOSURE", date: "2027-01-01", reason: "New Year" } } });
     assert.equal(r.status, 201);
     assert.equal(r.body.sk, "CLOSURE#2027-01-01");
-    assert.equal((await call("POST /createTerminalResource", { body: { terminalId: "NNMT", sk: "ANYTHING", record: { entityType: "ROOT" } } })).status, 400);
+    assert.equal((await call("POST /createTerminalResource", { body: { terminalId: "NHMT", sk: "ANYTHING", record: { entityType: "ROOT" } } })).status, 400);
   });
 });
 
 describe("weekly hours (BerthConfig)", () => {
   beforeEach(() => {
-    db.berthConfig.set("NNMT", {
-      terminalId: "NNMT", terminalName: "Newport News Marine Terminal", timezone: "America/New_York",
+    db.berthConfig.set("NHMT", {
+      terminalId: "NHMT", terminalName: "North Harbor Marine Terminal", timezone: "America/New_York",
       overtimeRatePerHour: "250", berthDesignations: ["16A"],
       weeklyHours: { MON: [{ open: "07:00", close: "17:00" }], SUN: [] },
     });
@@ -427,20 +427,20 @@ describe("weekly hours (BerthConfig)", () => {
   test("list returns all seven days, with missing days closed, plus the terminal's name", async () => {
     const r = await call("GET /listTerminalHours", { token: "to-two" });
     assert.equal(r.status, 200);
-    const nnmt = r.body.find((t) => t.terminalId === "NNMT");
-    assert.equal(nnmt.terminalName, "Newport News Marine Terminal");
+    const nnmt = r.body.find((t) => t.terminalId === "NHMT");
+    assert.equal(nnmt.terminalName, "North Harbor Marine Terminal");
     assert.deepEqual(Object.keys(nnmt.weeklyHours), ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]);
     assert.deepEqual(nnmt.weeklyHours.TUE, []);
-    const pmt = r.body.find((t) => t.terminalId === "PMT");
+    const pmt = r.body.find((t) => t.terminalId === "SHMT");
     assert.equal(pmt.configured, false);
   });
 
   test("save updates only weeklyHours and leaves the rest of BerthConfig alone", async () => {
     const r = await call("PUT /saveTerminalHours", {
-      body: { terminalId: "NNMT", weeklyHours: { MON: [{ open: "13:00", close: "17:00" }, { open: "07:00", close: "12:00" }], TUE: [{ open: "07:00", close: "17:00" }] } },
+      body: { terminalId: "NHMT", weeklyHours: { MON: [{ open: "13:00", close: "17:00" }, { open: "07:00", close: "12:00" }], TUE: [{ open: "07:00", close: "17:00" }] } },
     });
     assert.equal(r.status, 200);
-    const cfg = db.berthConfig.get("NNMT");
+    const cfg = db.berthConfig.get("NHMT");
     assert.deepEqual(cfg.weeklyHours.MON.map((i) => i.open), ["07:00", "13:00"]);
     assert.deepEqual(cfg.weeklyHours.SUN, []);
     assert.equal(cfg.overtimeRatePerHour, "250");
@@ -449,26 +449,26 @@ describe("weekly hours (BerthConfig)", () => {
   });
 
   test("timezone is optional, saved when given, and must be a real IANA zone", async () => {
-    let r = await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: {} } });
+    let r = await call("PUT /saveTerminalHours", { body: { terminalId: "NHMT", weeklyHours: {} } });
     assert.equal(r.status, 200);
-    assert.equal(db.berthConfig.get("NNMT").timezone, "America/New_York");
-    r = await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: {}, timezone: "America/Chicago" } });
+    assert.equal(db.berthConfig.get("NHMT").timezone, "America/New_York");
+    r = await call("PUT /saveTerminalHours", { body: { terminalId: "NHMT", weeklyHours: {}, timezone: "America/Chicago" } });
     assert.equal(r.status, 200);
     assert.equal(r.body.timezone, "America/Chicago");
-    assert.equal(db.berthConfig.get("NNMT").timezone, "America/Chicago");
+    assert.equal(db.berthConfig.get("NHMT").timezone, "America/Chicago");
     for (const timezone of ["Eastern", "America/Nowhere_City", "", 5]) {
-      assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: {}, timezone } })).status, 400, String(timezone));
+      assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NHMT", weeklyHours: {}, timezone } })).status, 400, String(timezone));
     }
-    assert.equal(db.berthConfig.get("NNMT").timezone, "America/Chicago");
+    assert.equal(db.berthConfig.get("NHMT").timezone, "America/Chicago");
   });
 
   test("bad days, bad times and overlaps are 400; no BerthConfig is 404; other terminals are 403", async () => {
-    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: { MONDAY: [] } } })).status, 400);
-    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: { MON: [{ open: "17:00", close: "07:00" }] } } })).status, 400);
-    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: { MON: [{ open: "07:00", close: "12:00" }, { open: "11:00", close: "13:00" }] } } })).status, 400);
-    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NNMT", weeklyHours: [] } })).status, 400);
-    assert.equal((await call("PUT /saveTerminalHours", { token: "to-two", body: { terminalId: "PMT", weeklyHours: {} } })).status, 404);
-    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "PMT", weeklyHours: {} } })).status, 403);
+    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NHMT", weeklyHours: { MONDAY: [] } } })).status, 400);
+    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NHMT", weeklyHours: { MON: [{ open: "17:00", close: "07:00" }] } } })).status, 400);
+    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NHMT", weeklyHours: { MON: [{ open: "07:00", close: "12:00" }, { open: "11:00", close: "13:00" }] } } })).status, 400);
+    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "NHMT", weeklyHours: [] } })).status, 400);
+    assert.equal((await call("PUT /saveTerminalHours", { token: "to-two", body: { terminalId: "SHMT", weeklyHours: {} } })).status, 404);
+    assert.equal((await call("PUT /saveTerminalHours", { body: { terminalId: "SHMT", weeklyHours: {} } })).status, 403);
   });
 });
 

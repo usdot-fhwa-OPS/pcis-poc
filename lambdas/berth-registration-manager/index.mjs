@@ -208,6 +208,7 @@ function mapManifestRow(row, nowIso) {
       (row.containerstatus || row["container status"] || "On-Ship").toString().trim() || "On-Ship",
     bookingStatus: "unassigned",
     reservationStatus: "unassigned",
+    assignmentStatus: "UNASSIGNED",
     flag: false,
     isTransportationNotify: false,
     isBCONotify: false,
@@ -471,7 +472,9 @@ async function ingestManifest(requestItem) {
             "weight": row.weight,
             "documentsChecked": (row.documentschecked.toLowerCase() === 'true')?true:false,
             "hazmatClass": row.hazmatclass,
-            "unNumber": row.unnumber
+            "unNumber": row.unnumber,
+            // The berth request's terminal; copied onto the CargoUnits row when the unit is approved.
+            "terminalID": requestItem.terminalId
           }
         })
       );
@@ -496,6 +499,9 @@ async function ingestManifest(requestItem) {
             "isTransportationNotify": "FALSE",
             "origin": row.origin,
             "reservationStatus": 'unassigned',
+            "assignmentStatus": "UNASSIGNED",
+            // The terminal the vessel was berthed at. Reservations, equipment and TO screens all key on it.
+            "terminalID": requestItem.terminalId,
             "updatedAt": nowIso,
             "vesselID": row.vesselid,
           },
