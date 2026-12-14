@@ -3,8 +3,8 @@ import { ActiveReservationsProvider } from "../../components/reservation-cargo/a
 import { ChangeRequestQueue } from "../../components/reservation-cargo/change-request-queue.tsx"
 
 import { TerminalBookingsTable, TerminalBookingsCompleted } from "../../components/terminal-bookings/terminal-bookings-table.tsx"
-import {TransportationBookingsTableUpcoming,  TransportationBookingsTableCompleted,TransportationBookingsTableOngoing} from "../../components/transportation_bookings/transportation-bookings-table.tsx"
-import {BcoBookingsTableUpcoming,  BcoBookingsTableCompleted,BcoBookingsTableOngoing} from "../../components/bco_bookings/bco-bookings-table.tsx"
+import { TcReservationTabs } from "../../components/transportation_bookings/tc-reservation-tabs.tsx"
+import { BcoReservationTabs } from "../../components/bco_bookings/bco-reservation-tabs.tsx"
 import { ReservationReviewQueue } from "../../components/reservation-cargo/reservation-review-queue.tsx"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs.tsx"
@@ -17,8 +17,7 @@ import { useAuthenticator } from "@aws-amplify/ui-react";
 import { SelectionSet } from 'aws-amplify/data';
 
 import type { Schema } from '../../../amplify/data/resource.ts';
-import { getCargoBookingsAmount, listBcoCompleted, listBcoOngoing, listBcoUpcoming, listTermOpCompleted, listTermOpModifiedRequestedCargoUnits, listTermOpOngoing, listTermOpOnGoingCargoUnits, listTransOpCompleted, listTransOpUpcoming, saveCargoUnit } from '../../components/cargo/cargo-units-client.tsx'
-import { getTerrminalCapacity } from '../../components/terminal-capacity/terminal-capacity-client.tsx'
+import { listTermOpCompleted, listTermOpModifiedRequestedCargoUnits, listTermOpOnGoingCargoUnits, saveCargoUnit } from '../../components/cargo/cargo-units-client.tsx'
 import { onCargoCreate, onCargoUpdate } from '../../components/real-time-call.tsx'
 import { requireRouteAccess } from "../../lib/auth";
 
@@ -145,26 +144,7 @@ function RouteComponent() {
     }
   }
 
-    async function getTerminalCapacity() { 
-      try {
-        const limit = await getTerrminalCapacity('c5067f68-07dd-45a4-9000-893708bdbd4f')
-        
-        if (limit) {
-          return limit.capacity; 
-        }
-      } catch (error) {
-        console.error('Error fetching booking limit', error);
-      }
-  }
 
-  async function getBookingsAmount(reservationDate: string) {
-    try {
-      const count  = await getCargoBookingsAmount(reservationDate);
-      return count;
-    } catch (error) {
-      console.error('Error fetching bookings', error);
-    }
-  }
 
   const [refresh, setRefresh] = useState(0);
   
@@ -194,28 +174,9 @@ function RouteComponent() {
     
 
   // State for Transportation Operator Completed bookings
-  const [Transportation_CompletedData, setTransportation_CompletedData] = useState<TransOperatorCompletedBookings[]>([]);
   
   
-  async function fetchTransOperatorCBookingsContainers() {
-    if (((userAttributes.role === 'Trucking Operator') 
-          || (userAttributes.role === 'Rail Operator')
-          || (userAttributes.role === 'Third Party Logistics Provider')) && userAttributes.email) {
-      try {
-        const cargo  = await listTransOpCompleted(userAttributes.email);
-        setTransportation_CompletedData(cargo);
-      } catch (error) {
-        console.error('Error fetching completed bookings:', error);
-      }
-    }
-  }
 
-  // Fetch containers on initial mount and when role/email changes
-  useEffect(() => {
-    if (userAttributes.email) {
-      fetchTransOperatorCBookingsContainers();
-    }
-  }, [userAttributes.role, userAttributes.email, refresh]);  // Updates when email changes
   
 
   // State for Terminal Operator Completed bookings
@@ -239,120 +200,21 @@ function RouteComponent() {
     }
   }, [userAttributes.role, refresh]);
 
-  // State for BCO upcoming bookings
-   const [bcoUpcomingBookings, setBcoUpcomingBookings] = useState<BCOUpcomingBookings[]>([]);
   
-   // Move fetchContainers outside of useEffect so it can be reused
-   async function fetchContainers() {
-    if (userAttributes.role === 'Beneficiary Cargo Owner') {
-      try {
-        const cargo  = await listBcoUpcoming(userAttributes.email);
-        setBcoUpcomingBookings(cargo);
-      } catch (error) {
-        console.error('Error fetching containers:', error);
-      }
-    }
-  }
 
 
 
   //fetch complted BCOBokkings
 
-  const [bcocompletedBookings, setBcoCompletedBookings] = useState<BCOCompletedBooking[]>([]);
-
-  // Move fetchContainers outside of useEffect so it can be reused
-  async function fetch_bco_completed() {
-       
-          try{
-          const cargo = await listBcoCompleted(userAttributes.email);
-          setBcoCompletedBookings(cargo);
-        }
-        catch(error )
-        {console.error('Error fetching BCO Completed:', error);
-    
-        }
-        
-      
-        //Fetch the data on the first render
-    
-      }
 
 
-  // Fetch containers on initial mount and when role/email changes
-  useEffect(() => {
-    fetchContainers();
-    fetch_bco_completed();
-  }, [userAttributes.role, refresh]);
-
-  const [transOpUpcomingBookings, setTransOpUpcomingBookings] = useState<TransOpUpcomingBookings[]>([]);
-
-  async function fetchTransOpUpcoming() {
-    if ((userAttributes.role === 'Trucking Operator') 
-          || (userAttributes.role === 'Rail Operator')
-          || (userAttributes.role === 'Third Party Logistics Provider')) {
-      try {
-        const cargo  = await listTransOpUpcoming(userAttributes.email);
-        setTransOpUpcomingBookings(cargo);
-      } catch (error) {
-        console.error('Error fetching containers:', error);
-      }
-    }
-  }
-  useEffect(() => {
-    fetchTransOpUpcoming();
-  }, [userAttributes.role, refresh]);
-
-  const [transOpOngoingBookings, setTransOpOngoingBookings] = useState<TransOpOngoingBookings[]>([]);
-
-  async function fetchTransOpOngoing() {
-    if ((userAttributes.role === 'Trucking Operator') 
-          || (userAttributes.role === 'Rail Operator')
-          || (userAttributes.role === 'Third Party Logistics Provider')) {
-      try {
-        const  cargo  = await listTermOpOngoing(userAttributes.email);
-        setTransOpOngoingBookings(cargo);
-      } catch (error) {
-        console.error('Error fetching containers:', error);
-      }
-    }
-  }
-  useEffect(() => {
-    fetchTransOpOngoing();
-  }, [userAttributes.role, refresh]);
 
 
-  async function assignTransOp(cargoUnitID: string, newName: string, newEmail: string, reservationStatus: string): Promise<boolean> { 
-    if (!navigator.onLine) {
-      console.error("No internet connection. Update not submitted. Please check your connection and try again.");
-      toast.error("No internet connection. Update not submitted. Please check your connection and try again.");
-      return false; // Explicitly return false when offline
-    }
-  
-    try {
-      const assignTransportationOp  = await saveCargoUnit({
-        cargoUnitID: cargoUnitID,  
-        transopName: newName,
-        transopEmail: newEmail,
-        reservationStatus: reservationStatus,
-        assignmentDate: new Date().toLocaleDateString('en-US'),
-        isTransportationNotify: true,
-        isBCONotify: false,
-        isTerminalNotify: false,
-      });
-  
-      console.log("Updated container status:", assignTransportationOp);
-      toast.success("Transportation Coordinator assigned successfully");
-  
-      // Refetch data to reflect changes
-      await fetchContainers();
-  
-      return true;
-    } catch (error) {
-      console.error("Error updating container status:", error);
-      toast.error("Error assigning Transportation Coordinator. Please try again.");
-      return false; // Explicitly return false when the update fails
-    }
-  }
+
+
+
+
+
   
 
   // The Requested tab now uses ReservationReviewQueue (new Reservations tables).
@@ -402,68 +264,6 @@ function RouteComponent() {
     
 //Update Transporation Operator Booking
 
-    async function updateTransOpBooking(
-      id: string,
-      status: string,
-      reservationDate?: string,
-      reservationTime?: string
-    ): Promise<boolean> {
-      if (!navigator.onLine) {
-        console.error("No internet connection. Update not submitted. Please check your connection and try again.");
-        toast.error("No internet connection. Update not submitted. Please check your connection and try again.");
-        return false; // Explicitly return false when offline
-      }
-      try {
-        let updatePayload = { cargoUnitID: id, reservationStatus: status, isTransportationNotify: false, isBCONotify: false, isTerminalNotify: false }; 
-    
-        if (status === "unassigned") {
-          Object.assign(updatePayload, {
-            transopName: "",
-            transopEmail: "",
-            isTransportationNotify: false,
-            isBCONotify: true,
-            isTerminalNotify: false,
-          });
-        } else if (status === "Pending Reservation Approval") {
-          Object.assign(updatePayload, {
-            reservationDate,
-            reservationTime,
-            isTerminalNotify: true,
-            isBCONotify: true,
-            isTransportationNotify: false,
-          });
-        } else if (status === "Picked Up") {
-          Object.assign(updatePayload, {
-            resPickupDate: reservationDate,
-            isTransportationNotify: false,
-            isBCONotify:false,
-            isTerminalNotify: false
-          });
-        } else if (status === "Pickup Modification Requested") {
-          Object.assign(updatePayload, {
-            modifiedReservationDate: reservationDate,
-            modifiedReservationTime: reservationTime,
-            isTerminalNotify: true,
-            isBCONotify: true,
-            isTransportationNotify: false,
-          });
-        }
-        
-        const updatedContainerStatus = await saveCargoUnit(updatePayload);
-        console.log("Updated container status:", updatedContainerStatus);
-        toast.success("Container status updated successfully");
-    
-        // Refresh data after successful update
-        await fetchTransOpUpcoming();
-        await fetchTransOpOngoing();
-        
-        return true; // Update succeeded
-      } catch (error) {
-        console.error("Error updating container:", error);
-        toast.error("Error submitting modification");
-        return false; // Update failed
-      }
-    }
 
 //Update Terminal Operator Booking
 
@@ -531,29 +331,9 @@ async function updateBooking(id: string, status: string, reservationDate?: strin
   }
 }
 
-const [BCOOngoingData, setBCOOngoingBookings] = useState<BCOOngoingBooking[]>([]);
 
-// Move fetchContainers outside of useEffect so it can be reused
-async function fetch_bco_ongoing() {
- 
-    try{
-    const cargo = await listBcoOngoing(userAttributes.email);
-    setBCOOngoingBookings(cargo);
-  }
-  catch(error )
-  {console.error('Error fetching BCO OnGoing', error);
-
-  }
-  
-
-  //Fetch the data on the first render
-
-}
 
 useEffect(() => {
-  fetchContainers();
-  //fetch_bco_completed();
-  fetch_bco_ongoing();
   fetchTerminalOperatorModified();
 }, [userAttributes.role, refresh]);
 
@@ -609,34 +389,9 @@ useEffect(() => {
     return (
       <div className="w-full px-6 py-6 md:px-10 md:py-8">
         <h1 className="mb-6 text-2xl leading-none font-semibold text-gray-900">Cargo Reservations</h1>
-        <Tabs defaultValue="upcoming">
-          <TabsList className="flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200">
-            <TabsTrigger value="upcoming" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Upcoming</TabsTrigger>
-            <TabsTrigger value="ongoing" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Ongoing</TabsTrigger>
-            <TabsTrigger value="completed" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Completed</TabsTrigger>
-          </TabsList>
-          <TabsContent value="upcoming">
-            <TransportationBookingsTableUpcoming
-              data={transOpUpcomingBookings}     
-              status="Upcoming"
-                meta={{updateTransOpBooking}}
-              />
-          </TabsContent>
-          <TabsContent value="ongoing">
-              <TransportationBookingsTableOngoing
-                data={transOpOngoingBookings}
-                status="Ongoing"
-                meta={{updateTransOpBooking, getTerminalCapacity, getBookingsAmount, refreshBookings: async () => { await fetchTransOpUpcoming(); await fetchTransOpOngoing(); }}} 
-              />
-          </TabsContent>
-          <TabsContent value="completed">
-            <TransportationBookingsTableCompleted
-                data={ Transportation_CompletedData}
-                status='completed'
-                meta={null}
-              />
-          </TabsContent>
-        </Tabs>
+        <ActiveReservationsProvider viewer="TRANSPORTATION_COORDINATOR" refreshKey={refresh}>
+        <TcReservationTabs refreshKey={refresh} />
+        </ActiveReservationsProvider>
       </div>
     )
   }
@@ -647,34 +402,9 @@ useEffect(() => {
     return (
       <div className="w-full px-6 py-6 md:px-10 md:py-8">
         <h1 className="mb-6 text-2xl leading-none font-semibold text-gray-900">Cargo Reservations</h1>
-        <Tabs defaultValue="upcoming">
-          <TabsList className="flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200">
-            <TabsTrigger value="upcoming" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Upcoming</TabsTrigger>
-            <TabsTrigger value="ongoing" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Ongoing</TabsTrigger>
-            <TabsTrigger value="completed" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Completed</TabsTrigger>
-          </TabsList>
-          <TabsContent value="upcoming">
-            <BcoBookingsTableUpcoming
-              data={bcoUpcomingBookings}
-              status="Upcoming"
-              meta={{ assignTransOp, fetchTransportationCoordinators }}
-            />
-          </TabsContent>
-          <TabsContent value="ongoing">
-            <BcoBookingsTableOngoing
-              data={ BCOOngoingData}
-              meta={null}
-              status="Ongoing"
-            />
-          </TabsContent>
-          <TabsContent value="completed">
-            <BcoBookingsTableCompleted
-                data={bcocompletedBookings}
-                meta={null}
-                status='completed'
-              />
-          </TabsContent>
-        </Tabs>
+        <ActiveReservationsProvider viewer="CARGO_OWNER" refreshKey={refresh}>
+        <BcoReservationTabs refreshKey={refresh} fetchTransportationCoordinators={fetchTransportationCoordinators} />
+        </ActiveReservationsProvider>
       </div>
     )
   }
