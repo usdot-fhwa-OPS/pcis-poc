@@ -14,6 +14,7 @@
   import { createReservationReviewRoutes } from "./reservation-review.mjs";
   import { createReservationTrackingRoutes } from "./reservation-tracking.mjs";
   import { createReservationLifecycleRoutes } from "./reservation-lifecycle.mjs";
+  import { createBillOfLadingRoutes } from "./bill-of-lading.mjs";
 
 
   const RESERVATIONS_TABLE = process.env.RESERVATIONS_TABLE || "Reservations";
@@ -573,6 +574,7 @@
   const reservationReviewRoutes = createReservationReviewRoutes({ db: dynamo, response });
   const reservationTrackingRoutes = createReservationTrackingRoutes({ db: dynamo, response });
   const reservationLifecycleRoutes = createReservationLifecycleRoutes({ db: dynamo, response });
+  const billOfLadingRoutes = createBillOfLadingRoutes({ db: dynamo, response });
 
   // The EventBridge rule that runs every minute (I-6): CONFIRMED visits become IN_PROGRESS when their slot starts.
   const isScheduledEvent = (event) => event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event";
@@ -640,6 +642,14 @@
           return await reservationLifecycleRoutes.reviewReservationChange(event);
         case "POST /cancelReservation":
           return await reservationLifecycleRoutes.cancelReservation(event);
+        case "GET /listBillsOfLading":
+          return await billOfLadingRoutes.listBillsOfLading(event);
+        case "POST /assignBillOfLading":
+          return await billOfLadingRoutes.assignBillOfLading(event);
+        case "POST /removeBillOfLadingAssignment":
+          return await billOfLadingRoutes.removeBillOfLadingAssignment(event);
+        case "POST /respondBillOfLadingAssignment":
+          return await billOfLadingRoutes.respondBillOfLadingAssignment(event);
 
         
         case "POST /public/track":
