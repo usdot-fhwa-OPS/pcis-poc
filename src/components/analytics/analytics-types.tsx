@@ -25,10 +25,72 @@ export interface UpcomingEvent {
   reservationStatus: string;
 }
 
+export interface OutcomeCounts {
+  CONFIRMED: number;
+  NO_SHOW: number;
+  CANCELLED: number;
+  LATE: number;
+  COMPLETED: number;
+}
+
+export interface CancellationBreakdown {
+  total: number;
+  transportationCoordinator: number;
+  terminal: number;
+  other: number;
+}
+
+export interface MetricsSummary {
+  totalReservations: number;
+  totalMoves: number;
+  totalDurationMins: number;
+  outcomes: OutcomeCounts;
+  cancellations: CancellationBreakdown;
+}
+
+export interface EquipmentUsageItem {
+  equipmentType: string;
+  moveCount: number;
+  reservationCount: number;
+  totalDurationMins: number;
+}
+
+export interface GangUsageItem {
+  gangId: string;
+  gangName: string;
+  moveCount: number;
+  reservationCount: number;
+  totalDurationMins: number;
+}
+
+export interface TimeSeriesPoint {
+  bucket: string;
+  totalReservations: number;
+  outcomes: OutcomeCounts;
+  cancellations: {
+    transportationCoordinator: number;
+    terminal: number;
+    other: number;
+  };
+  equipmentDurationMins: number;
+  gangDurationMins: number;
+}
+
+export interface AppliedMetricsFilters {
+  terminalId: string;
+  from: string;
+  to: string;
+  direction: string | null;
+  equipment: string | null;
+  bucket: 'day' | 'week';
+}
+
 export interface TerminalAnalyticsData {
-  statusDistribution: StatusDistribution;
-  approvalQueueSummary: StatusDistribution;
-  eventsToday: UpcomingEvent[];
+  filters?: AppliedMetricsFilters;
+  summary?: MetricsSummary;
+  equipmentUsage?: EquipmentUsageItem[];
+  gangUsage?: GangUsageItem[];
+  timeSeries?: TimeSeriesPoint[];
 }
 
 export interface BCOAnalyticsData {
@@ -49,7 +111,7 @@ export interface AnalyticsContext {
   itemCount: number;
 }
 
-export interface AnalyticsResponse {
+export interface AnalyticsResponse extends TerminalAnalyticsData {
   ok: boolean;
   role?: string;
   message?: string;

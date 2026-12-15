@@ -103,7 +103,7 @@ function Analytics() {
     );
   }
 
-  if (!analyticsData || !analyticsData.data || !analyticsData.context) {
+  if (!analyticsData) {
     return (
       <div className="flex flex-col w-full h-screen p-8">
         <div className="flex items-center justify-between mb-6">
@@ -157,20 +157,20 @@ function Analytics() {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-3xl font-bold">Analytics Dashboard</h1>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-600">{context?.email}</span>
+          <span className="text-sm text-gray-600">{userAttributes.email}</span>
           <Badge variant="outline">{userAttributes.role}</Badge>
-          {context?.destination && (
-            <Badge variant="secondary">Terminal: {context.destination}</Badge>
+          {analyticsData.filters?.terminalId && (
+            <Badge variant="secondary">Terminal: {analyticsData.filters.terminalId}</Badge>
           )}
         </div>
       </div>
-
+  
       <div className="mb-4 flex items-center gap-4 text-sm text-gray-600">
-        <span>Total Items: <strong>{context?.itemCount}</strong></span>
+        <span>Total Reservations: <strong>{analyticsData.summary?.totalReservations ?? 0}</strong></span>
       </div>
-
+  
       <TerminalAnalyticsDashboard
-        data={analyticsData.data as TerminalAnalyticsData}
+        data={analyticsData}
         terminalCapacityRecords={terminalCapacityRecords}
         variant="full"
       />
