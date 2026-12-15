@@ -4,9 +4,10 @@ import { CognitoJwtVerifier } from "aws-jwt-verify";
 
 export const TERMINAL_OPERATOR_ROLE = "Terminal Operator";
 
-const RESERVATIONS_TABLE = process.env.RESERVATIONS_TABLE || "Reservations";
-const RESERVATION_MOVES_TABLE = process.env.RESERVATION_MOVES_TABLE || "ReservationMoves";
-const RESERVATION_EVENTS_TABLE = process.env.RESERVATION_EVENTS_TABLE || "ReservationEvents";
+export const RESERVATIONS_TABLE = process.env.RESERVATIONS_TABLE || "Reservations";
+export const RESERVATION_MOVES_TABLE =
+  process.env.RESERVATION_MOVES || process.env.RESERVATION_MOVES_TABLE || "ReservationMoves";
+export const RESERVATION_EVENTS_TABLE = process.env.RESERVATION_EVENTS_TABLE || "ReservationEvents";
 
 // Coordinate this GSI name with the U-4 developer before deploying.
 const RESERVATIONS_TERMINAL_START_GSI =
@@ -15,6 +16,14 @@ const RESERVATION_MOVES_GSI =
   process.env.RESERVATION_MOVES_GSI || "GSI_reservationId";
 const RESERVATION_EVENTS_GSI =
   process.env.RESERVATION_EVENTS_GSI || "GSI_reservationId";
+
+const USER_POOL_ID = process.env.USER_POOL_ID || "us-east-1_ODcx7VXFP";
+const USER_POOL_CLIENT_IDS = (
+  process.env.USER_POOL_CLIENT_IDS || "3i3rr3m2vs2hn4ovq1b7rl8oa6,10gcf48k488jolhk4hs9ic5q9c"
+)
+  .split(",")
+  .map((id) => id.trim())
+  .filter(Boolean);
 
 const TERMINAL_TIME_ZONE = process.env.TERMINAL_TIME_ZONE || "America/New_York";
 const MAX_CONCURRENT_QUERIES = 15;
@@ -30,23 +39,6 @@ const CORS_HEADERS = {
 
 const client = new DynamoDBClient({});
 const defaultDb = DynamoDBDocumentClient.from(client);
-
-let cachedVerifier = null;
-function getDefaultVerifier() {
-  if (cachedVerifier) return cachedVerifier;
-  const userPoolId = process.env.COGNITO_USER_POOL_ID || process.env.USER_POOL_ID;
-  const clientId = process.env.COGNITO_CLIENT_ID || process.env.USER_POOL_CLIENT_ID;
-  if (!userPoolId || !clientId) {
-    throw new Error("Missing COGNITO_USER_POOL_ID or COGNITO_CLIENT_ID environment variables.");
-  }
-  const verifier = CognitoJwtVerifier.create({
-    userPoolId,
-    tokenUse: "id",
-    clientId,
-  });
-  cachedVerifier = (token) => verifier.verify(token);
-  return cachedVerifier;
-}
 
 export class HttpError extends Error {
   constructor(statusCode, message) {
@@ -64,58 +56,40 @@ function jsonResponse(statusCode, body) {
 }
 
 // --------------------
-// Auth (mirrors lambdas/reservations-manager/reservation-review.mjs)
+// Auth (mirrors reservation-request.mjs)
 // --------------------
-function extractBearerToken(event) {
-  const headers = event?.headers || {};
-  const authHeader = headers.Authorization || headers.authorization || "";
-  const match = String(authHeader).match(/^Bearer\s+(.+)$/i);
-  return match ? match[1].trim() : null;
+let cachedVerifier;
+function defaultVerify(token) {
+  if (!cachedVerifier) {
+    cachedVerifier = CognitoJwtVerifier.create({
+      userPoolId: USER_POOL_ID,
+      tokenUse: "id",
+      clientId: USER_POOL_CLIENT_IDS,
+    });
+  }
+  return cachedVerifier.verify(token);
 }
 
-function parseTerminalIds(raw) {
-  if (Array.isArray(raw)) {
-    return raw.map((id) => String(id).trim()).filter(Boolean);
-  }
-  if (typeof raw !== "string") return [];
-  const trimmed = raw.trim();
-  if (!trimmed) return [];
-  if (trimmed.startsWith("[")) {
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        return parsed.map((id) => String(id).trim()).filter(Boolean);
-      }
-    } catch {
-      // Fall through to comma-delimited parsing
-    }
-  }
-  return trimmed
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-}
-
-async function authenticate(event, verify) {
-  const token = extractBearerToken(event);
-  if (!token) {
-    throw new HttpError(401, "Missing or malformed Authorization header.");
-  }
-
+export async function authenticate(event, verify = defaultVerify) {
+  const header = event?.headers?.Authorization || event?.headers?.authorization;
+  if (!header) throw new HttpError(401, "Sign in to continue.");
+  const token = header.replace(/^Bearer\s+/i, "").trim();
   let claims;
   try {
     claims = await verify(token);
   } catch {
-    throw new HttpError(401, "Invalid or expired token.");
+    throw new HttpError(401, "Your session has expired. Sign in again.");
   }
-
-  const email = String(claims?.email || claims?.["cognito:username"] || "").trim();
-  const role = String(claims?.["custom:role"] || "").trim();
-  const terminalIds = parseTerminalIds(
-    claims?.["custom:terminalId"] ?? claims?.["custom:terminalIds"] ?? ""
-  );
-
-  return { email, role, terminalIds, claims };
+  if (!claims?.email) throw new HttpError(401, "Your sign-in is missing an email address.");
+  return {
+    email: String(claims.email).toLowerCase(),
+    role: String(claims["custom:role"] || ""),
+    name: [claims.given_name, claims.family_name].filter(Boolean).join(" "),
+    terminalIds: String(claims["custom:terminalId"] || "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean),
+  };
 }
 
 function requireTerminalOperator(user) {
@@ -130,11 +104,13 @@ function requireTerminalOperator(user) {
 // --------------------
 // Query parameter validation
 // --------------------
-function parseMetricsParams(event, user) {
+function parseMetricsParams(event, user, now) {
   const qs = event?.queryStringParameters || {};
 
   // Default to the operator's sole terminal if omitted, otherwise require explicit terminalId
-  const terminalId = String(qs.terminalId || (user.terminalIds.length === 1 ? user.terminalIds[0] : "")).trim();
+  const terminalId = String(
+    qs.terminalId || (user.terminalIds.length === 1 ? user.terminalIds[0] : "")
+  ).trim();
   if (!terminalId) {
     throw new HttpError(400, "Query parameter 'terminalId' is required.");
   }
@@ -144,9 +120,9 @@ function parseMetricsParams(event, user) {
     throw new HttpError(403, "You are not authorized to view metrics for this terminal.");
   }
 
-  const now = new Date();
-  const defaultTo = now.toISOString();
-  const defaultFrom = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const current = now();
+  const defaultTo = current.toISOString();
+  const defaultFrom = new Date(current.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
   const fromRaw = qs.from ? String(qs.from).trim() : defaultFrom;
   const toRaw = qs.to ? String(qs.to).trim() : defaultTo;
@@ -487,18 +463,17 @@ function aggregateMetrics({ enrichedReservations, filters }) {
 // --------------------
 // Handler factory (injectable for unit tests)
 // --------------------
-export function createMetricsHandler({ db = defaultDb, verify = null } = {}) {
+export function createMetricsHandler({ db = defaultDb, verify = defaultVerify, now = () => new Date() } = {}) {
   return async function handler(event) {
     if (event?.requestContext?.http?.method === "OPTIONS" || event?.httpMethod === "OPTIONS") {
       return { statusCode: 204, headers: CORS_HEADERS, body: "" };
     }
 
     try {
-      const verifyFn = verify || getDefaultVerifier();
-      const user = await authenticate(event, verifyFn);
+      const user = await authenticate(event, verify);
       requireTerminalOperator(user);
 
-      const filters = parseMetricsParams(event, user);
+      const filters = parseMetricsParams(event, user, now);
 
       const reservations = await queryReservationsByTerminalAndRange(
         db,
