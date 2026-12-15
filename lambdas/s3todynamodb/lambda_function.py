@@ -93,6 +93,10 @@ def lambda_handler(event, context):
                 if not cleaned_row.get('reservationStatus'):
                     cleaned_row['reservationStatus'] = 'unassigned'
 
+                # The BCO -> TC assignment has its own field (UNASSIGNED / PENDING / ACCEPTED).
+                if not cleaned_row.get('assignmentStatus'):
+                    cleaned_row['assignmentStatus'] = 'UNASSIGNED'
+
                 if not cleaned_row.get('flag'):
                     cleaned_row['flag'] = 'FALSE'
 
