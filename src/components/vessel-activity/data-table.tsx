@@ -93,6 +93,8 @@ export function DataTable<TData, TValue>({ columns, data, meta}: DataTableProps<
           // lastRow={Number(lastRow)}
           // pageCount={Number(pageCount)}
           // pageIndex={Number(pageIndex)}
+          data={data}
+          columns={columns}
       />
       {/* Pagination */}
       {totalRows > 0 && (
