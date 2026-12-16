@@ -132,7 +132,7 @@ export function blSummaryColumns(onView: (bl: BillOfLading) => void): ColumnDef<
         const counts = countBy(row.original.units.map((u) => toCargoStatus(u.containerStatus)));
         if (counts.length === 1) return <CargoStatusBadge status={counts[0][0]} />;
         return (
-          <div className="flex flex-wrap gap-1 max-w-[220px]">
+          <div className="flex flex-wrap gap-2 max-w-[220px]">
             {counts.map(([status, n]) => (
               <Badge key={status} className={cn(BADGE_SHAPE, CARGO_STATUS_COLORS[toCargoStatus(status)])}>
                 {status} {n}
@@ -150,7 +150,7 @@ export function blSummaryColumns(onView: (bl: BillOfLading) => void): ColumnDef<
         const counts = countBy(row.original.units.flatMap((u) => u.holds));
         if (counts.length === 0) return <Badge className={cn(BADGE_SHAPE, HOLD_COLORS.cleared)}>Cleared</Badge>;
         return (
-          <div className="flex flex-wrap gap-1 max-w-[200px]">
+          <div className="flex flex-wrap gap-2 max-w-[200px]">
             {counts.map(([hold, n]) => (
               <Badge key={hold} className={cn(BADGE_SHAPE, HOLD_COLORS.active)}>
                 {holdLabel(hold)} {n}
