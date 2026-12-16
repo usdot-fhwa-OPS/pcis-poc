@@ -1,3 +1,10 @@
+import * as React from "react"
+import {
+  getCoreRowModel,
+  getPaginationRowModel,
+  useReactTable,
+} from "@tanstack/react-table"
+
 import { ChevronLeft, ChevronRight } from "lucide-react"
 
 interface DataTablePaginationProps {
@@ -9,6 +16,15 @@ interface DataTablePaginationProps {
 }
 
 const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, firstRow, lastRow, pageCount, pageIndex }) => {
+
+    const table = useReactTable({
+        // data,
+        // columns,
+        getCoreRowModel: getCoreRowModel(),
+        onPaginationChange: setPagination,
+        getPaginationRowModel: getPaginationRowModel(),
+        state: { pagination },
+    })
 
     return (
         <>
