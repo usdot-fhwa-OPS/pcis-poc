@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "../ui/table"
+import DataTablePagination from '../../components/ui/data-table/data-table-pagination' 
 import { ChevronLeft, ChevronRight } from "lucide-react"
 
 export interface VesselAcitivtyTableMeta {
@@ -86,6 +87,11 @@ export function DataTable<TData, TValue>({ columns, data, meta}: DataTableProps<
           </TableBody>
         </Table>
       </div>
+      <DataTablePagination
+          totalRows={totalRows}
+          firstRow={firstRow}
+          lastRow={lastRow}
+      />
       {/* Pagination */}
       {totalRows > 0 && (
         // Full pagination controls render only if there are more than 12 rows to display

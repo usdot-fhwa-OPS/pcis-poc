@@ -1,6 +1,12 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
 
-export function dataTablePagination() {
+interface DataTablePaginationProps {
+  totalRows: string;
+  firstRow: string;
+  lastRow: string;
+}
+
+const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, firstRow, lastRow }) => {
 
     return (
         <>
@@ -72,3 +78,5 @@ export function dataTablePagination() {
         </>
     )
 }
+
+export default DataTablePagination;
