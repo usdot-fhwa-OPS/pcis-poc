@@ -1,5 +1,6 @@
 import * as React from "react"
 import {
+  ColumnDef,
   getCoreRowModel,
   getPaginationRowModel,
   useReactTable,
@@ -15,19 +16,19 @@ interface DataTablePaginationProps<TData, TValue> {
     // pageIndex: number;
     columns: ColumnDef<TData, TValue>[]
     data: TData[]
-    meta?: VesselAcitivtyTableMeta
+    // meta?: VesselAcitivtyTableMeta
 }
 
-// const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, firstRow, lastRow, pageCount }) => {
+// const DataTablePagination: React.FC<DataTablePaginationProps> = ({ columns, data, meta }) => {
 
-export function DataTablePagination<TData, TValue>({ columns, data, meta }: DataTablePaginationProps<TData, TValue>) {
+export function DataTablePagination<TData, TValue>({ columns, data }: DataTablePaginationProps<TData, TValue>) {
 
     const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
 
     const table = useReactTable({
         data,
         columns,
-        meta: meta as VesselAcitivtyTableMeta,
+        // meta: meta as VesselAcitivtyTableMeta,
         getCoreRowModel: getCoreRowModel(),
         onPaginationChange: setPagination,
         getPaginationRowModel: getPaginationRowModel(),
@@ -111,4 +112,4 @@ export function DataTablePagination<TData, TValue>({ columns, data, meta }: Data
     )
 }
 
-// export default DataTablePagination;
+export default DataTablePagination;
