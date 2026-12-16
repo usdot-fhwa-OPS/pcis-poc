@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { AlertTriangle, Check, LogOut, MapPin, PenLine, ShieldAlert, X } from 'lucide-react'
+import { AlertTriangle, Check, Info, LogOut, MapPin, PenLine, ShieldAlert, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { TrackingCargoUnit, TrackingHistoryEntry, TrackingResult } from './tracking-client'
 
@@ -328,8 +328,8 @@ function matchedUnit(data: TrackingResult, factor: string): TrackingCargoUnit | 
   const units = data.cargoUnits
   const f = factor.trim().toUpperCase()
   return (
-    units.find((u) => u.cargoUnitID.toUpperCase() === f) ??
-    units.find((u) => data.matchedCargoUnitIDs?.includes(u.cargoUnitID)) ??
+    units.find((u) => u.cargoUnitID?.toUpperCase() === f) ??
+    units.find((u) => u.cargoUnitID && data.matchedCargoUnitIDs?.includes(u.cargoUnitID)) ??
     (units.length === 1 ? units[0] : undefined)
   )
 }
@@ -378,6 +378,8 @@ export function TrackingResultView({ data, factor }: { data: TrackingResult; fac
         </div>
       </Card>
 
+      {data.terminalNote && <TerminalNote note={data.terminalNote} />}
+
       {/* Timeline */}
       <Card>
         <h2 className="mb-5 text-base font-semibold text-gray-900">Movement Timeline</h2>
@@ -416,6 +418,11 @@ export function TrackingResultView({ data, factor }: { data: TrackingResult; fac
                 <span className="mt-0.5 block text-xs font-medium text-amber-700">Terminal changed the requested time</span>
               )}
             </Row>
+            {status === 'DENIED' && data.denialReason && (
+              <Row label="Reason for denial">
+                <span className="whitespace-pre-wrap">{data.denialReason}</span>
+              </Row>
+            )}
             <Row label="Driver">{data.driver.name ?? '—'}</Row>
             <Row label="Terminal">{terminalName ?? '—'}</Row>
             <Row label="Address">
@@ -448,7 +455,14 @@ export function TrackingResultView({ data, factor }: { data: TrackingResult; fac
         <Card title="Cargo Details">
           {unit ? (
             <dl>
-              <Row label="Cargo Unit ID">{unit.cargoUnitID}</Row>
+              {unit.cargoUnitID ? (
+                <Row label="Cargo Unit ID">{unit.cargoUnitID}</Row>
+              ) : (
+                <>
+                  <Row label="Units">{`${unit.quantity ?? '—'} (the terminal will choose which units)`}</Row>
+                  {unit.description && <Row label="Description">{unit.description}</Row>}
+                </>
+              )}
               <Row label="Vessel">{unit.vessel ?? '—'}</Row>
               <Row label="Commodity">{unit.hazmatClass ? joinDot([unit.hazmatClass, unit.unNumber]) : 'Non-hazardous'}</Row>
               <Row label="Weight">{formatWeight(unit) ?? '—'}</Row>
@@ -483,6 +497,26 @@ export function TrackingResultView({ data, factor }: { data: TrackingResult; fac
             </ul>
           )}
         </Card>
+      </div>
+    </div>
+  )
+}
+
+const TERMINAL_NOTE_TITLE = {
+  NO_SHOW: 'Note from the terminal on the No Show',
+  CANCELLED: 'Note from the terminal on the cancellation',
+  RESCHEDULED: 'Note from the terminal on the new time',
+} as const
+
+// The Terminal Operator's note on a No Show, a cancel or a reschedule, in a blue note under the header.
+function TerminalNote({ note }: { note: NonNullable<TrackingResult['terminalNote']> }) {
+  return (
+    <div role="note" className="flex gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+      <div className="min-w-0">
+        <p className="font-semibold">{TERMINAL_NOTE_TITLE[note.kind]}</p>
+        <p className="mt-0.5 whitespace-pre-wrap break-words">{note.note}</p>
+        {note.at && <p className="mt-1 text-xs text-blue-700">{formatStamp(note.at)}</p>}
       </div>
     </div>
   )
