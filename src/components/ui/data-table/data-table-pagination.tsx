@@ -7,26 +7,38 @@ import {
 
 import { ChevronLeft, ChevronRight } from "lucide-react"
 
-interface DataTablePaginationProps {
-    totalRows: number;
-    firstRow: number;
-    lastRow: number;
-    pageCount: number;
+interface DataTablePaginationProps<TData, TValue> {
+    // totalRows: number;
+    // firstRow: number;
+    // lastRow: number;
+    // pageCount: number;
     // pageIndex: number;
+    columns: ColumnDef<TData, TValue>[]
+    data: TData[]
+    meta?: VesselAcitivtyTableMeta
 }
 
-const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, firstRow, lastRow, pageCount }) => {
+// const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, firstRow, lastRow, pageCount }) => {
+
+export function DataTablePagination<TData, TValue>({ columns, data, meta }: DataTablePaginationProps<TData, TValue>) {
 
     const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
 
     const table = useReactTable({
-        // data,
-        // columns,
+        data,
+        columns,
+        meta: meta as VesselAcitivtyTableMeta,
         getCoreRowModel: getCoreRowModel(),
         onPaginationChange: setPagination,
         getPaginationRowModel: getPaginationRowModel(),
         state: { pagination },
     })
+
+    const { pageIndex, pageSize } = table.getState().pagination
+    const totalRows = table.getFilteredRowModel().rows.length
+    const firstRow = totalRows === 0 ? 0 : pageIndex * pageSize + 1
+    const lastRow = Math.min((pageIndex + 1) * pageSize, totalRows)
+    const pageCount = table.getPageCount()
 
     return (
         <>
@@ -99,4 +111,4 @@ const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, fi
     )
 }
 
-export default DataTablePagination;
+// export default DataTablePagination;
