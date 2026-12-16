@@ -88,9 +88,9 @@ export function DataTable<TData, TValue>({ columns, data, meta}: DataTableProps<
         </Table>
       </div>
       <DataTablePagination
-          totalRows={totalRows}
-          firstRow={firstRow}
-          lastRow={lastRow}
+          totalRows={Number(totalRows)}
+          firstRow={Number(firstRow)}
+          lastRow={Number(lastRow)}
       />
       {/* Pagination */}
       {totalRows > 0 && (
