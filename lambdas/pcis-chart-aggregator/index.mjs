@@ -9,7 +9,6 @@ export const RESERVATION_MOVES_TABLE =
   process.env.RESERVATION_MOVES || process.env.RESERVATION_MOVES_TABLE || "ReservationMoves";
 export const RESERVATION_EVENTS_TABLE = process.env.RESERVATION_EVENTS_TABLE || "ReservationEvents";
 
-// Coordinate this GSI name with the U-4 developer before deploying.
 const RESERVATIONS_TERMINAL_START_GSI =
   process.env.RESERVATIONS_TERMINAL_START_GSI || "GSI_terminalId_startAt";
 const RESERVATION_MOVES_GSI =
@@ -55,9 +54,6 @@ function jsonResponse(statusCode, body) {
   };
 }
 
-// --------------------
-// Auth (mirrors reservation-request.mjs)
-// --------------------
 let cachedVerifier;
 function defaultVerify(token) {
   if (!cachedVerifier) {
@@ -101,9 +97,7 @@ function requireTerminalOperator(user) {
   }
 }
 
-// --------------------
-// Query parameter validation
-// --------------------
+
 function parseMetricsParams(event, user, now) {
   const qs = event?.queryStringParameters || {};
 
@@ -115,7 +109,6 @@ function parseMetricsParams(event, user, now) {
     throw new HttpError(400, "Query parameter 'terminalId' is required.");
   }
 
-  // Exact match against authorized terminalIds array (never substring matching)
   if (!user.terminalIds.includes(terminalId)) {
     throw new HttpError(403, "You are not authorized to view metrics for this terminal.");
   }
@@ -155,9 +148,6 @@ function parseMetricsParams(event, user, now) {
   };
 }
 
-// --------------------
-// DynamoDB helpers
-// --------------------
 async function queryAll(db, params) {
   const items = [];
   let ExclusiveStartKey;
@@ -225,9 +215,6 @@ async function queryEventsByReservationId(db, reservationId) {
   }
 }
 
-// --------------------
-// Aggregation helpers
-// --------------------
 function toLocalDateString(isoString, timeZone = TERMINAL_TIME_ZONE) {
   const date = new Date(isoString);
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -460,9 +447,7 @@ function aggregateMetrics({ enrichedReservations, filters }) {
   };
 }
 
-// --------------------
-// Handler factory (injectable for unit tests)
-// --------------------
+
 export function createMetricsHandler({ db = defaultDb, verify = defaultVerify, now = () => new Date() } = {}) {
   return async function handler(event) {
     if (event?.requestContext?.http?.method === "OPTIONS" || event?.httpMethod === "OPTIONS") {

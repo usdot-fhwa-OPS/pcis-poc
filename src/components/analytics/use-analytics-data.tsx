@@ -85,7 +85,6 @@ export function useAnalyticsData(role: string, filters: MetricsFilters = {}) {
 
         setAnalyticsData(data);
 
-        // Existing terminal capacity fetch (keep if capacity widgets are still displayed)
         const accessToken = session.tokens?.accessToken?.toString();
         if (accessToken) {
           const capacityResponse = await fetch(TERMINAL_CAPACITY_API_ENDPOINT, {
