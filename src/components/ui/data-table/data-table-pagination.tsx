@@ -12,10 +12,12 @@ interface DataTablePaginationProps {
     firstRow: number;
     lastRow: number;
     pageCount: number;
-    pageIndex: number;
+    // pageIndex: number;
 }
 
-const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, firstRow, lastRow, pageCount, pageIndex }) => {
+const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, firstRow, lastRow, pageCount }) => {
+
+    const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
 
     const table = useReactTable({
         // data,
