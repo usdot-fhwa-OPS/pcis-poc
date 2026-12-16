@@ -30,7 +30,7 @@ export function VisitStatusBadge({ visit, viewer }: { visit: ActiveReservation; 
   const accepted = decision?.decision === "ACCEPT" && !visit.changeRequest;
   const declined = decision?.decision === "DECLINE" && !visit.changeRequest;
   return (
-    <div className="grid min-w-[150px] justify-items-center gap-1 text-center">
+    <div className="grid min-w-[150px] justify-items-center gap-2 text-center">
       <Badge className={cn("gap-1 whitespace-normal rounded-full border-transparent", color)}>
         {(label === "Requires Outcome" || label === "Awaiting Outcome") && <Clock className="h-4 w-4" />}
         {label}
@@ -39,19 +39,19 @@ export function VisitStatusBadge({ visit, viewer }: { visit: ActiveReservation; 
         <Badge className="rounded-full border-transparent bg-purple-50 text-purple-700 hover:bg-purple-50/80">Overtime</Badge>
       )}
       {visit.changeRequest && (
-        <span className="text-xs text-muted-foreground">
+        <span className="max-w-64 text-xs text-muted-foreground">
           Asked for {formatReservationTime(visit.changeRequest.startAt)}
           {visit.changeRequest.overtimeAccepted ? " (overtime)" : ""}
         </span>
       )}
       {accepted && (
-        <span className="text-xs text-muted-foreground">
+        <span className="max-w-64 text-xs text-muted-foreground">
           Modification accepted
           {decision?.previousStartAt ? ` (was ${formatReservationTime(decision.previousStartAt)})` : ""}
         </span>
       )}
       {declined && (
-        <span className="text-xs text-red-700">
+        <span className="max-w-64 text-xs text-red-700">
           Modification declined
           {decision?.requested?.startAt ? ` (asked for ${formatReservationTime(decision.requested.startAt)})` : ""}
           {decision?.note ? `: ${decision.note}` : ""}
