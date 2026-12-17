@@ -1,0 +1,1 @@
+// Exports the data table component
