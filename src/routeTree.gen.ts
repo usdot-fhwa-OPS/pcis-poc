@@ -13,6 +13,7 @@ import { Route as TrackRouteImport } from './routes/track'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedVesselActivityRouteImport } from './routes/_authenticated/vessel-activity'
+import { Route as AuthenticatedScheduleRouteImport } from './routes/_authenticated/schedule'
 import { Route as AuthenticatedReservationRouteImport } from './routes/_authenticated/reservation'
 import { Route as AuthenticatedOperatorsRouteImport } from './routes/_authenticated/operators'
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
@@ -51,6 +52,11 @@ const AuthenticatedVesselActivityRoute =
     path: '/vessel-activity',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedScheduleRoute = AuthenticatedScheduleRouteImport.update({
+  id: '/schedule',
+  path: '/schedule',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedReservationRoute =
   AuthenticatedReservationRouteImport.update({
     id: '/reservation',
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/operators': typeof AuthenticatedOperatorsRoute
   '/reservation': typeof AuthenticatedReservationRoute
+  '/schedule': typeof AuthenticatedScheduleRoute
   '/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
 }
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/operators': typeof AuthenticatedOperatorsRoute
   '/reservation': typeof AuthenticatedReservationRoute
+  '/schedule': typeof AuthenticatedScheduleRoute
   '/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/': typeof AuthenticatedIndexRoute
   '/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
@@ -213,6 +221,7 @@ export interface FileRoutesById {
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/operators': typeof AuthenticatedOperatorsRoute
   '/_authenticated/reservation': typeof AuthenticatedReservationRoute
+  '/_authenticated/schedule': typeof AuthenticatedScheduleRoute
   '/_authenticated/vessel-activity': typeof AuthenticatedVesselActivityRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/hazardous-cargo/$cargoUnitID': typeof AuthenticatedHazardousCargoCargoUnitIDRoute
@@ -238,6 +247,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
+    | '/schedule'
     | '/vessel-activity'
     | '/hazardous-cargo/$cargoUnitID'
   fileRoutesByTo: FileRoutesByTo
@@ -259,6 +269,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/operators'
     | '/reservation'
+    | '/schedule'
     | '/vessel-activity'
     | '/'
     | '/hazardous-cargo/$cargoUnitID'
@@ -282,6 +293,7 @@ export interface FileRouteTypes {
     | '/_authenticated/notifications'
     | '/_authenticated/operators'
     | '/_authenticated/reservation'
+    | '/_authenticated/schedule'
     | '/_authenticated/vessel-activity'
     | '/_authenticated/'
     | '/_authenticated/hazardous-cargo/$cargoUnitID'
@@ -320,6 +332,13 @@ declare module '@tanstack/react-router' {
       path: '/vessel-activity'
       fullPath: '/vessel-activity'
       preLoaderRoute: typeof AuthenticatedVesselActivityRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/schedule': {
+      id: '/_authenticated/schedule'
+      path: '/schedule'
+      fullPath: '/schedule'
+      preLoaderRoute: typeof AuthenticatedScheduleRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/reservation': {
@@ -476,6 +495,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedOperatorsRoute: typeof AuthenticatedOperatorsRoute
   AuthenticatedReservationRoute: typeof AuthenticatedReservationRoute
+  AuthenticatedScheduleRoute: typeof AuthenticatedScheduleRoute
   AuthenticatedVesselActivityRoute: typeof AuthenticatedVesselActivityRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
@@ -500,6 +520,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedOperatorsRoute: AuthenticatedOperatorsRoute,
   AuthenticatedReservationRoute: AuthenticatedReservationRoute,
+  AuthenticatedScheduleRoute: AuthenticatedScheduleRoute,
   AuthenticatedVesselActivityRoute: AuthenticatedVesselActivityRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
 }

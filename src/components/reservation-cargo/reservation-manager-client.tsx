@@ -401,3 +401,55 @@ export const listEquipmentTypesForTerminal = async (terminalId: string): Promise
     });
     return (await readJsonOrThrow(response)).items as EquipmentTypeOption[];
 }
+
+// Terminal schedule calendar (/schedule): a terminal's visits overlapping [from, to), for Terminal Operators.
+export type ScheduleDirection = 'IMPORT' | 'EXPORT' | 'MIXED'
+
+export type ScheduleMove = {
+    moveId: string,
+    sequence: number | null,
+    cargoUnitID: string | null,
+    // A "Describe units" move: this many units on the Bill of Lading, picked at review.
+    quantity: number | null,
+    direction: 'IMPORT' | 'EXPORT',
+    moveType: string,
+    equipmentType: string | null,
+    equipmentLabel: string | null,
+    durationMins: number
+}
+
+export type ScheduledReservation = {
+    reservationId: string,
+    confirmationCode: string,
+    status: string,
+    terminalId: string,
+    startAt: string,
+    endAt: string,
+    durationMins: number,
+    overtimeAccepted: boolean,
+    changeRequested: boolean,
+    direction: ScheduleDirection,
+    requestingUserEmail: string | null,
+    requestingUserName: string | null,
+    billOfLading: string | null,
+    equipment: { equipmentType: string, label: string }[],
+    gangs: { gangId?: string, name?: string }[],
+    moves: ScheduleMove[]
+}
+
+export type TerminalSchedule = {
+    terminalId: string,
+    timeZone: string,
+    from: string,
+    to: string,
+    items: ScheduledReservation[]
+}
+
+export const listTerminalSchedule = async (terminalId: string, from: string, to: string): Promise<TerminalSchedule> => {
+    const params = new URLSearchParams({ terminalId, from, to })
+    const response = await fetch(`${RESERVATIONS_API}/listTerminalSchedule?${params}`, {
+        method: 'GET',
+        headers: await idTokenHeaders()
+    });
+    return (await readJsonOrThrow(response)) as TerminalSchedule;
+}

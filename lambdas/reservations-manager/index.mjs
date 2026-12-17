@@ -15,6 +15,7 @@
   import { createReservationTrackingRoutes } from "./reservation-tracking.mjs";
   import { createReservationLifecycleRoutes } from "./reservation-lifecycle.mjs";
   import { createBillOfLadingRoutes } from "./bill-of-lading.mjs";
+  import { createTerminalCalendarRoutes } from "./terminal-calendar.mjs";
 
 
   const RESERVATIONS_TABLE = process.env.RESERVATIONS_TABLE || "Reservations";
@@ -575,6 +576,7 @@
   const reservationTrackingRoutes = createReservationTrackingRoutes({ db: dynamo, response });
   const reservationLifecycleRoutes = createReservationLifecycleRoutes({ db: dynamo, response });
   const billOfLadingRoutes = createBillOfLadingRoutes({ db: dynamo, response });
+  const terminalCalendarRoutes = createTerminalCalendarRoutes({ db: dynamo, response });
 
   // The EventBridge rule that runs every minute (I-6): CONFIRMED visits become IN_PROGRESS when their slot starts.
   const isScheduledEvent = (event) => event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event";
@@ -632,6 +634,8 @@
           return await reservationRequestRoutes.listReservableCargoUnits(event);
         case "PUT /createReservationRequest":
           return await reservationRequestRoutes.createReservationRequest(event);
+        case "GET /listTerminalSchedule":
+          return await terminalCalendarRoutes.listTerminalSchedule(event);
         case "GET /listActiveReservations":
           return await reservationLifecycleRoutes.listActiveReservations(event);
         case "POST /recordReservationOutcome":
