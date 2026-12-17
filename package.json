@@ -13,6 +13,7 @@
     "@aws-amplify/ui-react": "^6.9.0",
     "@aws-amplify/ui-react-storage": "^3.7.2",
     "@base-ui/react": "^1.2.0",
+    "@fullcalendar/react": "^7.1.5",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-checkbox": "^1.3.3",
@@ -48,7 +49,8 @@
     "recharts": "^3.7.0",
     "sonner": "^2.0.1",
     "tailwind-merge": "^3.4.0",
-    "tailwindcss-animate": "^1.0.7"
+    "tailwindcss-animate": "^1.0.7",
+    "temporal-polyfill": "^1.0.9"
   },
   "devDependencies": {
     "@aws-amplify/backend": "^1.13.0",
