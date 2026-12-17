@@ -17,6 +17,13 @@
 //                  assignedBy, respondedAt? } }
 // plus assignmentsVersion; every change is conditioned on the version, so two changes at once can't overwrite each
 // other (the second gets a 409 and retries). Bookings are entered by hand or seeded until X-1 adds booking entry.
+//
+// Drop-offs (example data until X-3 builds the requests): a booking row can carry the drop-off reservations its TCs
+// made for its units, read-only for now:
+//   dropOffs: [{ reservationId, confirmationCode, status: REQUESTED | CONFIRMED | IN_PROGRESS | COMPLETED | DENIED |
+//                CANCELLED | NO_SHOW, transopEmail, transopName, startAt (ISO), durationMins, cargoUnitIDs: [...],
+//                requestedAt, completedAt?, changeRequest?: { startAt, note, requestedAt } }]
+// A TC sees only their own drop-offs; units on another TC's open drop-off come back marked reservedByOther.
 
 import { GetCommand, QueryCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { assignmentKey, authenticate, isTransportationCoordinator, sameEmail, HttpError, BERTH_CONFIG_TABLE } from "./reservation-request.mjs";
@@ -55,6 +62,25 @@ export function assignmentList(map) {
     }))
     .sort((a, b) => String(a.assignedAt).localeCompare(String(b.assignedAt)));
 }
+
+// Drop-off statuses that keep a unit on the drop-off (a denied, cancelled or no-show one frees it).
+export const HOLDING_DROP_OFF_STATUSES = ["REQUESTED", "CONFIRMED", "IN_PROGRESS", "COMPLETED"];
+
+const dropOffView = (d) => ({
+  reservationId: d.reservationId,
+  confirmationCode: d.confirmationCode,
+  status: d.status,
+  transopEmail: orNull(d.transopEmail),
+  transopName: orNull(d.transopName),
+  startAt: orNull(d.startAt),
+  durationMins: Number(d.durationMins) || null,
+  cargoUnitIDs: [...(d.cargoUnitIDs || [])].sort(),
+  requestedAt: orNull(d.requestedAt),
+  completedAt: orNull(d.completedAt),
+  changeRequest: d.changeRequest
+    ? { startAt: d.changeRequest.startAt, note: orNull(d.changeRequest.note), requestedAt: orNull(d.changeRequest.requestedAt) }
+    : null,
+});
 
 const unitView = (u) => ({
   cargoUnitID: u.cargoUnitID,
@@ -175,7 +201,18 @@ export function createExportBookingRoutes({ db, response, verify, now = () => ne
       const names = await terminalNames(new Set(bookings.map((b) => b.terminalId)));
       const items = bookings.map((b) => {
         const map = b.assignments || {};
-        const mine = isTransportationCoordinator(user.role) ? map[assignmentKey(user.email)] ?? null : null;
+        const isTc = isTransportationCoordinator(user.role);
+        const mine = isTc ? map[assignmentKey(user.email)] ?? null : null;
+        const allDropOffs = b.dropOffs || [];
+        const ownDropOffs = isTc ? allDropOffs.filter((d) => sameEmail(d.transopEmail, user.email)) : allDropOffs;
+        // For a TC: units another TC has on an open drop-off, so they aren't offered as still to drop off.
+        const takenByOther = new Set(
+          isTc
+            ? allDropOffs
+                .filter((d) => !sameEmail(d.transopEmail, user.email) && HOLDING_DROP_OFF_STATUSES.includes(d.status))
+                .flatMap((d) => d.cargoUnitIDs || [])
+            : []
+        );
         return {
           terminalId: b.terminalId,
           terminalName: names[b.terminalId] ?? b.terminalId,
@@ -189,11 +226,14 @@ export function createExportBookingRoutes({ db, response, verify, now = () => ne
           vesselEtdDate: orNull(b.vesselEtdDate),
           canceledDate: orNull(b.canceledDate),
           lineItems: (b.lineItems || []).map((li) => ({ type: li.type, quantity: Number(li.quantity) || 0 })),
-          cargoUnits: (b.cargoUnits || []).map(unitView).sort((x, y) => x.cargoUnitID.localeCompare(y.cargoUnitID)),
+          cargoUnits: (b.cargoUnits || [])
+            .map((u) => ({ ...unitView(u), ...(isTc ? { reservedByOther: takenByOther.has(u.cargoUnitID) } : {}) }))
+            .sort((x, y) => x.cargoUnitID.localeCompare(y.cargoUnitID)),
+          dropOffs: ownDropOffs.map(dropOffView).sort((x, y) => String(x.startAt).localeCompare(String(y.startAt))),
           bcoName: orNull(b.bcoName),
           bcoEmail: orNull(b.bcoEmail),
           // A TC sees only their own assignment; the BCO and the TO see everyone's.
-          assignments: mine ? assignmentList({ [user.email]: mine }) : isTransportationCoordinator(user.role) ? [] : assignmentList(map),
+          assignments: mine ? assignmentList({ [user.email]: mine }) : isTc ? [] : assignmentList(map),
         };
       });
       items.sort((a, b) => a.bookingNumber.localeCompare(b.bookingNumber) || a.terminalId.localeCompare(b.terminalId));

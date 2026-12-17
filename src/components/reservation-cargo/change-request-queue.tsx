@@ -10,6 +10,7 @@ import { DenyChangeDialog } from "./deny-change-dialog";
 import { ActiveReservation } from "./reservation-manager-client";
 import { formatReservationTime } from "./reservation-format";
 import { CargoUnitsDialog, CargoUnitsSummary } from "./cargo-units-dialog";
+import { DropOffRow, useWithExports } from "../export_bookings/export-drop-offs";
 
 type ChangeAction = { type: "accept" | "deny"; visit: ActiveReservation };
 
@@ -46,7 +47,19 @@ function toRow(visit: ActiveReservation): ChangeRow {
 // the visit to the new time with the gangs and units the TO assigns for it; Deny keeps the original booking. Reads
 // the visits loaded by ActiveReservationsProvider. The dialogs live here, not in the rows, so the provider's
 // once-a-minute reload can't close a dialog the TO is working in.
-export function ChangeRequestQueue() {
+const EXPORT_PAIRS = {
+  billOfLading: "bookingNumber",
+  confirmationCode: "confirmationCode",
+  cargoUnitID: "cargoUnits",
+  transopName: "transportationCoordinator",
+  originalStartAt: "originalStartAt",
+  modifiedStartAt: "modifiedStartAt",
+  note: "note",
+};
+const originalAt = (r: ChangeRow) => r.originalStartAt;
+
+// `exports` (Home): export drop-offs with a change waiting too (read-only until X-3), with a Type column.
+export function ChangeRequestQueue({ exports }: { exports?: DropOffRow[] } = {}) {
   const ctx = useActiveReservations();
   const [action, setAction] = useState<ChangeAction | null>(null);
   // "View all" keeps the visit's ID and reads the latest copy, so the list updates live.
@@ -128,6 +141,8 @@ export function ChangeRequestQueue() {
     []
   );
 
+  const table = useWithExports({ importColumns: columns, importRows: rows, exports, pairs: EXPORT_PAIRS, importDate: originalAt });
+
   // The latest copy of the open dialog's visit, so live updates show while it's open.
   const latest = action ? (items ?? []).find((v) => v.reservationId === action.visit.reservationId) : undefined;
   // If someone else answered it meanwhile, keep the copy (saving then says it was already answered).
@@ -138,7 +153,8 @@ export function ChangeRequestQueue() {
   return (
     <>
       {!ctx?.loaded && <p className="mb-2 text-sm text-gray-500">Loading modification requests…</p>}
-      <DataTable columns={columns} data={rows} />
+      <DataTable columns={table.columns} data={table.rows} />
+      {table.dialog}
 
       <AcceptChangeDialog
         visit={action?.type === "accept" ? current : null}

@@ -8,6 +8,8 @@ import { ChangeRequestQueue } from "../../components/reservation-cargo/change-re
 import { TerminalBookingsTable, TerminalBookingsCompleted } from "../../components/terminal-bookings/terminal-bookings-table.tsx"
 import { TcReservationTabs } from "../../components/transportation_bookings/tc-reservation-tabs.tsx"
 import { BcoReservationTabs } from "../../components/bco_bookings/bco-reservation-tabs.tsx"
+import { useExportBookings } from "../../components/export_bookings/export-booking-client.ts"
+import { OPERATOR_STAGES, useDropOffRows } from "../../components/export_bookings/export-drop-offs.tsx"
 
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs.tsx"
@@ -416,6 +418,13 @@ function Index() {
 
     const vaBerthConfigList = useAppSelector(getBerthConfigList)
 
+    // Terminal Operator: export drop-offs (example data, read-only until X-3) in each tab next to the imports.
+    const toExports = useExportBookings(refresh, userAttributes.role === "Terminal Operator")
+    const exportRequested = useDropOffRows(toExports.bookings, OPERATOR_STAGES.requested)
+    const exportModification = useDropOffRows(toExports.bookings, OPERATOR_STAGES.modification)
+    const exportOngoing = useDropOffRows(toExports.bookings, OPERATOR_STAGES.ongoing)
+    const exportCompleted = useDropOffRows(toExports.bookings, OPERATOR_STAGES.completed)
+
     if (!userAttributes.role) {
       return (
         <div className="w-full px-6 py-6 md:px-10 md:py-8">
@@ -462,6 +471,7 @@ function Index() {
               variant="compact"
             />
           )}
+          {toExports.error && <p className="mb-2 text-sm text-red-600">Couldn't load export drop-offs: {toExports.error}</p>}
           <ActiveReservationsProvider viewer="TERMINAL_OPERATOR" refreshKey={refresh} onChanged={async () => { await Promise.all([fetchterminal_operator_ongoing(), fetchTermOperatorCBookingsContainers(), fetchTerminalOperatorModified()]); }}>
           <Tabs defaultValue="requested">
             <TabsList className="flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200">
@@ -471,10 +481,10 @@ function Index() {
               <TabsTrigger value="completed" className="data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none">Completed</TabsTrigger>
             </TabsList>
             <TabsContent value="requested">
-              <ReservationReviewQueue refreshKey={refresh} />
+              <ReservationReviewQueue refreshKey={refresh} exports={exportRequested} />
             </TabsContent>
             <TabsContent value="modification">
-              <ChangeRequestQueue />
+              <ChangeRequestQueue exports={exportModification} />
               {terminalOpModifiedBookings.length > 0 && (
                 <div className="mt-6">
                   <p className="mb-2 text-sm font-semibold text-gray-700">Older change requests</p>
@@ -483,10 +493,10 @@ function Index() {
               )}
             </TabsContent>
             <TabsContent value="ongoing">
-              <TerminalBookingsTable data={terminalopBookingongoing} status="Ongoing" meta={{updateBooking,markBookingLate}} />
+              <TerminalBookingsTable data={terminalopBookingongoing} status="Ongoing" meta={{updateBooking,markBookingLate}} exports={exportOngoing} />
             </TabsContent>
             <TabsContent value="completed">
-              < TerminalBookingsCompleted data={Terminal_CompletedData} status="Completed" meta={{updateBooking}}/>
+              < TerminalBookingsCompleted data={Terminal_CompletedData} status="Completed" meta={{updateBooking}} exports={exportCompleted} />
             </TabsContent>
           </Tabs>
           </ActiveReservationsProvider>

@@ -32,13 +32,14 @@ import { ReservePickupDialog } from "../reservation-cargo/reserve-pickup-dialog"
 import { ExportBooking, exportBookingKey, respondExportBookingAssignment, useExportBookings } from "../export_bookings/export-booking-client";
 import { BookingUnitsDialog, toBookingRows } from "../export_bookings/export-booking-columns";
 import { DeclineBookingDialog, tcBookingColumns, useOpenBooking } from "../export_bookings/export-reservation-tabs";
-import { combineColumns, combineRows } from "../export_bookings/combined-upcoming";
+import { combineColumns, combineRows } from "../export_bookings/combined-table";
+import { PARTY_STAGES, useDropOffRows, useWithExports } from "../export_bookings/export-drop-offs";
 import { ReservationConfirmationDetails, ReservationConfirmationDialog } from "../reservation-cargo/reservation-confirmation-dialog";
 
 type TcReservationTabsProps = {
   // Bump to reload, e.g. from the live cargo-update channel.
   refreshKey?: number;
-  // Home: Upcoming also lists the export bookings assigned to them, with a Type column.
+  // Home: every tab also lists their exports (bookings assigned to them, their drop-offs), with a Type column.
   includeExports?: boolean;
 };
 
@@ -129,9 +130,31 @@ export function TcReservationTabs({ refreshKey, includeExports = false }: TcRese
     [reloadBookings]
   );
   const combinedRows = useMemo(
-    () => combineRows(upcoming, toBookingRows(exportsList.bookings.filter((b) => b.assignments.some((a) => a.status !== "DECLINED")))),
+    () =>
+      combineRows(upcoming, toBookingRows(exportsList.bookings.filter((b) => b.assignments.some((a) => a.status !== "DECLINED"))), {
+        import: (r) => r.bl.arrivalDate,
+        export: (r) => r.booking.beginReceiveDate,
+      }),
     [upcoming, exportsList.bookings]
   );
+  const exportOngoing = useDropOffRows(exportsList.bookings, PARTY_STAGES.ongoing);
+  const exportCompleted = useDropOffRows(exportsList.bookings, PARTY_STAGES.completed);
+  const ongoingTable = useWithExports({
+    importColumns: ongoingColumns,
+    importRows: ongoing,
+    exports: includeExports ? exportOngoing : undefined,
+    pairs: ONGOING_PAIRS,
+    importDate: reservationDate,
+  });
+  const completedTable = useWithExports({
+    importColumns: completedColumns,
+    importRows: completed,
+    exports: includeExports ? exportCompleted : undefined,
+    pairs: COMPLETED_PAIRS,
+    headers: COMPLETED_HEADERS,
+    importDate: reservationDate,
+    newestFirst: true,
+  });
   const combinedColumns = useMemo(
     () =>
       combineColumns(
@@ -157,6 +180,7 @@ export function TcReservationTabs({ refreshKey, includeExports = false }: TcRese
     <>
       {error && <p className="mb-2 text-sm text-red-600">Couldn't load your Bills of Lading: {error}</p>}
       {!loaded && <p className="mb-2 text-sm text-gray-500">Loading Bills of Lading…</p>}
+      {includeExports && exportsList.error && <p className="mb-2 text-sm text-red-600">Couldn't load your export bookings: {exportsList.error}</p>}
       <Tabs defaultValue="upcoming">
         <TabsList className={TABS_LIST_CLASS}>
           <TabsTrigger value="upcoming" className={TAB_CLASS}>Upcoming</TabsTrigger>
@@ -171,10 +195,10 @@ export function TcReservationTabs({ refreshKey, includeExports = false }: TcRese
           )}
         </TabsContent>
         <TabsContent value="ongoing">
-          <DataTable columns={ongoingColumns} data={ongoing} />
+          <DataTable columns={ongoingTable.columns} data={ongoingTable.rows} />
         </TabsContent>
         <TabsContent value="completed">
-          <DataTable columns={completedColumns} data={completed} />
+          <DataTable columns={completedTable.columns} data={completedTable.rows} />
         </TabsContent>
       </Tabs>
 
@@ -191,6 +215,8 @@ export function TcReservationTabs({ refreshKey, includeExports = false }: TcRese
         </>
       )}
       {units.dialog}
+      {ongoingTable.dialog}
+      {completedTable.dialog}
       <DeclineBlDialog
         billOfLading={declining}
         busy={declining !== null && busyBl === declining}
@@ -310,3 +336,16 @@ function ongoingReservationColumns(onViewUnits: (key: string) => void): ColumnDe
     },
   ];
 }
+
+// Home: which export drop-off column goes under each import column (none, e.g. Modify Reservation: a dash).
+const ONGOING_PAIRS = {
+  billOfLading: "bookingNumber",
+  confirmationCode: "confirmationCode",
+  cargoUnits: "cargoUnits",
+  bco: "bco",
+  dateRequested: "dateRequested",
+  status: "status",
+};
+const COMPLETED_PAIRS = { ...ONGOING_PAIRS, datePickedUp: "dateDroppedOff" };
+const COMPLETED_HEADERS = { datePickedUp: "Date Picked Up / Dropped Off" };
+const reservationDate = (r: ReservationRow) => r.reservation?.startAt;

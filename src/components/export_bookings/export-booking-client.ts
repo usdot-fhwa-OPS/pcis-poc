@@ -18,6 +18,24 @@ export type ExportCargoUnit = {
   // When it came through the gate and when it was loaded (from the port; null until then).
   inTime: string | null;
   vesselLoadTime: string | null;
+  // TC only: another TC has this unit on a drop-off.
+  reservedByOther?: boolean;
+};
+
+// A drop-off reservation for some of a booking's units (example data until X-3 builds the requests).
+export type ExportDropOff = {
+  reservationId: string;
+  confirmationCode: string;
+  status: "REQUESTED" | "CONFIRMED" | "IN_PROGRESS" | "COMPLETED" | "DENIED" | "CANCELLED" | "NO_SHOW";
+  transopEmail: string | null;
+  transopName: string | null;
+  startAt: string | null;
+  durationMins: number | null;
+  cargoUnitIDs: string[];
+  requestedAt: string | null;
+  completedAt: string | null;
+  // A TC's reschedule waiting for the Terminal Operator; the original time stands meanwhile.
+  changeRequest: { startAt: string; note: string | null; requestedAt: string | null } | null;
 };
 
 export type ExportBooking = {
@@ -40,6 +58,8 @@ export type ExportBooking = {
   bcoEmail: string | null;
   // The BCO and the TO see every TC; a TC sees only their own.
   assignments: BlAssignment[];
+  // The BCO and the TO see every drop-off; a TC sees only their own.
+  dropOffs: ExportDropOff[];
 };
 
 export type ExportBookingKey = { terminalId: string; bookingNumber: string };

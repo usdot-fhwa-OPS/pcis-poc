@@ -23,18 +23,18 @@ import {
   assignBookingColumn,
   bookingBcoColumn,
   bookingNumberColumn,
-  bookingTerminalColumn,
   bookingUnitsColumn,
   BookingRow,
   BookingUnitsDialog,
   coordinatorsColumn,
   receiveFromColumn,
   toBookingRows,
-  vesselColumn,
   vesselEtdColumn,
 } from "./export-booking-columns";
+import { DROP_OFF_TABLES, DropOffRow, OPERATOR_STAGES, PARTY_STAGES, useDropOffRows, useDropOffTable } from "./export-drop-offs";
 
-const SEARCH = "Search booking number, vessel or cargo unit...";
+const SEARCH = "Search booking number or cargo unit...";
+const DROP_OFF_SEARCH = "Search booking number, confirmation code or cargo unit...";
 
 // Dialogs keep the booking's key, not a copy, and read it from the latest list, so live updates show while open.
 export function useOpenBooking(bookings: ExportBooking[]) {
@@ -43,15 +43,6 @@ export function useOpenBooking(bookings: ExportBooking[]) {
   const open = useCallback((b: ExportBooking) => setKey(exportBookingKey(b)), []);
   const close = useCallback(() => setKey(null), []);
   return { booking, open, close };
-}
-
-// Drop-offs are requested with X-3; until then Ongoing and Completed have nothing in them.
-function NoDropOffsYet() {
-  return (
-    <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-      No export drop-off reservations yet.
-    </p>
-  );
 }
 
 function LoadState({ loaded, error }: { loaded: boolean; error?: string }) {
@@ -63,25 +54,41 @@ function LoadState({ loaded, error }: { loaded: boolean; error?: string }) {
   );
 }
 
-function StageTabs({ upcoming, extraTabs = [] }: { upcoming: React.ReactNode; extraTabs?: string[] }) {
+// One drop-off table (read-only until X-3), with View all.
+function DropOffTable({ rows, columnIds }: { rows: DropOffRow[]; columnIds: string[] }) {
+  const { columns, dialog } = useDropOffTable(rows, columnIds);
   return (
-    <Tabs defaultValue="upcoming">
+    <>
+      <DataTable columns={columns} data={rows} searchPlaceholder={DROP_OFF_SEARCH} />
+      {dialog}
+    </>
+  );
+}
+
+type Tab = { value: string; label: string; content: React.ReactNode };
+
+function StageTabs({ tabs }: { tabs: Tab[] }) {
+  return (
+    <Tabs defaultValue={tabs[0].value}>
       <TabsList className={TABS_LIST_CLASS}>
-        <TabsTrigger value="upcoming" className={TAB_CLASS}>Upcoming</TabsTrigger>
-        {extraTabs.map((t) => (
-          <TabsTrigger key={t} value={t} className={TAB_CLASS}>{t}</TabsTrigger>
+        {tabs.map((t) => (
+          <TabsTrigger key={t.value} value={t.value} className={TAB_CLASS}>{t.label}</TabsTrigger>
         ))}
-        <TabsTrigger value="ongoing" className={TAB_CLASS}>Ongoing</TabsTrigger>
-        <TabsTrigger value="completed" className={TAB_CLASS}>Completed</TabsTrigger>
       </TabsList>
-      <TabsContent value="upcoming">{upcoming}</TabsContent>
-      {[...extraTabs, "ongoing", "completed"].map((t) => (
-        <TabsContent key={t} value={t}>
-          <NoDropOffsYet />
-        </TabsContent>
+      {tabs.map((t) => (
+        <TabsContent key={t.value} value={t.value}>{t.content}</TabsContent>
       ))}
     </Tabs>
   );
+}
+
+// Upcoming, then Ongoing and Completed drop-offs (the BCO's and the TC's tabs).
+function partyTabs(upcoming: React.ReactNode, ongoing: DropOffRow[], completed: DropOffRow[], party: "bco" | "tc"): Tab[] {
+  return [
+    { value: "upcoming", label: "Upcoming", content: upcoming },
+    { value: "ongoing", label: "Ongoing", content: <DropOffTable rows={ongoing} columnIds={party === "bco" ? DROP_OFF_TABLES.bcoOngoing : DROP_OFF_TABLES.tcOngoing} /> },
+    { value: "completed", label: "Completed", content: <DropOffTable rows={completed} columnIds={party === "bco" ? DROP_OFF_TABLES.bcoCompleted : DROP_OFF_TABLES.tcCompleted} /> },
+  ];
 }
 
 // ---- BCO ----------------------------------------------------------------------------------------------------
@@ -97,12 +104,12 @@ export function BcoExportTabs({ refreshKey, fetchTransportationCoordinators }: B
   const viewing = useOpenBooking(bookings);
   const assigning = useOpenBooking(bookings);
   const rows = useMemo(() => toBookingRows(bookings), [bookings]);
+  const ongoing = useDropOffRows(bookings, PARTY_STAGES.ongoing);
+  const completed = useDropOffRows(bookings, PARTY_STAGES.completed);
   const columns = useMemo<ColumnDef<BookingRow>[]>(
     () => [
       bookingNumberColumn,
-      vesselColumn,
       bookingUnitsColumn(viewing.open),
-      bookingTerminalColumn,
       receiveFromColumn,
       vesselEtdColumn,
       coordinatorsColumn,
@@ -114,7 +121,7 @@ export function BcoExportTabs({ refreshKey, fetchTransportationCoordinators }: B
   return (
     <>
       <LoadState loaded={loaded} error={error} />
-      <StageTabs upcoming={<DataTable columns={columns} data={rows} searchPlaceholder={SEARCH} />} />
+      <StageTabs tabs={partyTabs(<DataTable columns={columns} data={rows} searchPlaceholder={SEARCH} />, ongoing, completed, "bco")} />
       <AssignExportBookingDialog
         booking={assigning.booking}
         fetchTransportationCoordinators={fetchTransportationCoordinators}
@@ -191,7 +198,8 @@ function BookingDetails({ booking }: { booking: ExportBooking }) {
 
 // ---- Transportation Coordinator -----------------------------------------------------------------------------
 
-// The bookings BCOs assigned to the TC: accept or decline each once. Drop-off requests come with X-3.
+// The bookings BCOs assigned to the TC: accept or decline each once. Requesting drop-offs comes with X-3; Ongoing
+// and Completed show their example drop-offs meanwhile.
 export function TcExportTabs({ refreshKey }: { refreshKey?: number }) {
   const { bookings, loaded, error, reload } = useExportBookings(refreshKey);
   const viewing = useOpenBooking(bookings);
@@ -200,6 +208,8 @@ export function TcExportTabs({ refreshKey }: { refreshKey?: number }) {
 
   // Declined bookings drop off the list, as declined Bills of Lading do.
   const rows = useMemo(() => toBookingRows(bookings.filter((b) => b.assignments.some((a) => a.status !== "DECLINED"))), [bookings]);
+  const ongoing = useDropOffRows(bookings, PARTY_STAGES.ongoing);
+  const completed = useDropOffRows(bookings, PARTY_STAGES.completed);
 
   const respond = useCallback(
     async (b: ExportBooking, decision: "ACCEPT" | "DECLINE") => {
@@ -226,7 +236,7 @@ export function TcExportTabs({ refreshKey }: { refreshKey?: number }) {
   return (
     <>
       <LoadState loaded={loaded} error={error} />
-      <StageTabs upcoming={<DataTable columns={columns} data={rows} searchPlaceholder={SEARCH} />} />
+      <StageTabs tabs={partyTabs(<DataTable columns={columns} data={rows} searchPlaceholder={SEARCH} />, ongoing, completed, "tc")} />
       <BookingUnitsDialog booking={viewing.booking} onClose={viewing.close} />
       <DeclineBookingDialog
         booking={declining}
@@ -248,10 +258,9 @@ export function tcBookingColumns(onView: (b: ExportBooking) => void, actions: Bo
   return [
     bookingNumberColumn,
     bookingBcoColumn,
-    vesselColumn,
     bookingUnitsColumn(onView),
-    bookingTerminalColumn,
     receiveFromColumn,
+    vesselEtdColumn,
     {
       id: "assignment",
       header: "Assignment",
@@ -325,22 +334,17 @@ export function DeclineBookingDialog({
 
 // ---- Terminal Operator --------------------------------------------------------------------------------------
 
-// The bookings for the TO's terminals, read-only for now. Drop-off requests arrive in Requested with X-3.
+// The bookings and drop-offs for the TO's terminals, read-only until X-3 adds Accept, Modify and Record Outcome.
 export function ToExportTabs({ refreshKey }: { refreshKey?: number }) {
   const { bookings, loaded, error } = useExportBookings(refreshKey);
   const viewing = useOpenBooking(bookings);
   const rows = useMemo(() => toBookingRows(bookings), [bookings]);
+  const requested = useDropOffRows(bookings, OPERATOR_STAGES.requested);
+  const modification = useDropOffRows(bookings, OPERATOR_STAGES.modification);
+  const ongoing = useDropOffRows(bookings, OPERATOR_STAGES.ongoing);
+  const completed = useDropOffRows(bookings, OPERATOR_STAGES.completed);
   const columns = useMemo<ColumnDef<BookingRow>[]>(
-    () => [
-      bookingNumberColumn,
-      bookingBcoColumn,
-      vesselColumn,
-      bookingUnitsColumn(viewing.open),
-      bookingTerminalColumn,
-      receiveFromColumn,
-      vesselEtdColumn,
-      coordinatorsColumn,
-    ],
+    () => [bookingNumberColumn, bookingBcoColumn, bookingUnitsColumn(viewing.open), receiveFromColumn, vesselEtdColumn, coordinatorsColumn],
     [viewing.open]
   );
 
@@ -348,8 +352,13 @@ export function ToExportTabs({ refreshKey }: { refreshKey?: number }) {
     <>
       <LoadState loaded={loaded} error={error} />
       <StageTabs
-        upcoming={<DataTable columns={columns} data={rows} searchPlaceholder={SEARCH} />}
-        extraTabs={["Requested", "Modification Requested"]}
+        tabs={[
+          { value: "upcoming", label: "Upcoming", content: <DataTable columns={columns} data={rows} searchPlaceholder={SEARCH} /> },
+          { value: "requested", label: "Requested", content: <DropOffTable rows={requested} columnIds={DROP_OFF_TABLES.requested} /> },
+          { value: "modification", label: "Modification Requested", content: <DropOffTable rows={modification} columnIds={DROP_OFF_TABLES.modification} /> },
+          { value: "ongoing", label: "Ongoing", content: <DropOffTable rows={ongoing} columnIds={DROP_OFF_TABLES.operatorOngoing} /> },
+          { value: "completed", label: "Completed", content: <DropOffTable rows={completed} columnIds={DROP_OFF_TABLES.operatorCompleted} /> },
+        ]}
       />
       <BookingUnitsDialog booking={viewing.booking} onClose={viewing.close} />
     </>

@@ -9,6 +9,7 @@ import { ModifyReservationDialog } from "./modify-reservation-dialog";
 import { EquipmentUnitOption, GangOption, listReservationRequests, ReservationForReview } from "./reservation-manager-client";
 import { cargoUnitsLabel, equipmentLabel, formatDuration, formatReservationTime } from "./reservation-format";
 import { CargoUnitsDialog, CargoUnitsSummary } from "./cargo-units-dialog";
+import { DropOffRow, useWithExports } from "../export_bookings/export-drop-offs";
 
 type ReviewAction = { type: "accept" | "modify" | "deny"; reservation: ReservationForReview };
 
@@ -56,12 +57,25 @@ function toRow(reservation: ReservationForReview): ReviewRow {
 type ReservationReviewQueueProps = {
   // Bump to reload, e.g. from the live cargo-update channel.
   refreshKey?: number;
+  // Home: requested export drop-offs too (read-only until X-3), with a Type column.
+  exports?: DropOffRow[];
 };
+
+const EXPORT_PAIRS = {
+  billOfLading: "bookingNumber",
+  cargoUnitID: "cargoUnits",
+  confirmationCode: "confirmationCode",
+  bcoName: "bco",
+  transopName: "transportationCoordinator",
+  startAt: "dateRequested",
+  durationMins: "durationMins",
+};
+const requestedAt = (r: ReviewRow) => r.startAt;
 
 // I-4: the Terminal Operator's queue of REQUESTED reservations for their terminals (from the new
 // Reservations tables), with Accept, Modify and Deny. The dialogs live here rather than in the rows
 // so a live refresh of the rows can't close a dialog the TO is working in.
-export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueueProps) {
+export function ReservationReviewQueue({ refreshKey, exports }: ReservationReviewQueueProps) {
   const [reservations, setReservations] = useState<ReservationForReview[]>([]);
   const [gangsByTerminal, setGangsByTerminal] = useState<Record<string, GangOption[]>>({});
   const [unitsByTerminal, setUnitsByTerminal] = useState<Record<string, EquipmentUnitOption[]>>({});
@@ -177,6 +191,7 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
   );
 
   const rows = useMemo(() => reservations.map(toRow), [reservations]);
+  const table = useWithExports({ importColumns: columns, importRows: rows, exports, pairs: EXPORT_PAIRS, importDate: requestedAt });
   // The open dialog shows the latest copy of its request, so live updates (a unit's status, an outage) show while
   // it's open. The form inside keeps its own inputs: the dialogs are keyed by reservation ID.
   const current = action ? reservations.find((r) => r.reservationId === action.reservation.reservationId) ?? action.reservation : null;
@@ -188,7 +203,8 @@ export function ReservationReviewQueue({ refreshKey }: ReservationReviewQueuePro
     <>
       {error && <p className="mb-2 text-sm text-red-600">Couldn't load reservation requests: {error}</p>}
       {isLoading && <p className="mb-2 text-sm text-gray-500">Loading reservation requests…</p>}
-      <DataTable columns={columns} data={rows} />
+      <DataTable columns={table.columns} data={table.rows} />
+      {table.dialog}
 
       <AcceptReservationDialog
         reservation={action?.type === "accept" ? current : null}

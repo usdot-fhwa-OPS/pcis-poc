@@ -128,6 +128,26 @@ describe("listExportBookings", () => {
     assert.equal(res.body.items[0].assignments.length, 1);
   });
 
+  test("drop-offs: the BCO and the TO see all; a TC sees their own, and other TCs' open ones only as taken units", async () => {
+    const { db } = setup();
+    const bk1 = [...db.bookings.values()].find((b) => b.bookingNumber === "BK-1");
+    bk1.assignments = { "tc@example.com": { email: "tc@example.com", status: "ACCEPTED" } };
+    bk1.dropOffs = [
+      { reservationId: "D2", confirmationCode: "PCIS-BBBB-2222", status: "CONFIRMED", transopEmail: "jane@example.com", startAt: "2026-12-22T14:00:00.000Z", durationMins: "90", cargoUnitIDs: ["EXP-2"] },
+      { reservationId: "D1", confirmationCode: "PCIS-AAAA-1111", status: "REQUESTED", transopEmail: "TC@example.com", startAt: "2026-12-21T14:00:00.000Z", durationMins: 60, cargoUnitIDs: ["EXP-1"], changeRequest: { startAt: "2026-12-23T14:00:00.000Z", note: "Later" } },
+    ];
+    const asBco = (await setup(BCO, db).routes.listExportBookings(get())).body.items[0];
+    assert.deepEqual(asBco.dropOffs.map((d) => d.reservationId), ["D1", "D2"]);
+    assert.equal(asBco.dropOffs[1].durationMins, 90);
+    assert.deepEqual(asBco.dropOffs[0].changeRequest, { startAt: "2026-12-23T14:00:00.000Z", note: "Later", requestedAt: null });
+    assert.equal(asBco.cargoUnits[0].reservedByOther, undefined);
+    const asTo = (await setup(TO, db).routes.listExportBookings(get())).body.items[0];
+    assert.equal(asTo.dropOffs.length, 2);
+    const asTc = (await setup(TC, db).routes.listExportBookings(get())).body.items[0];
+    assert.deepEqual(asTc.dropOffs.map((d) => d.reservationId), ["D1"]);
+    assert.deepEqual(asTc.cargoUnits.map((u) => [u.cargoUnitID, u.reservedByOther]), [["EXP-1", false], ["EXP-2", true]]);
+  });
+
   test("other roles are refused", async () => {
     const { routes } = setup({ email: "va@example.com", "custom:role": "Vessel Agent" });
     assert.equal((await routes.listExportBookings(get())).statusCode, 403);

@@ -8,14 +8,36 @@ import { BlAssignmentBadge } from "../bco_bookings/bl-assignment-badge";
 import { CargoUnitsDialog, CargoUnitsSummary } from "../reservation-cargo/cargo-units-dialog";
 import { NameWithEmail } from "../reservation-cargo/name-with-email";
 import { DateOverTime } from "../reservation-cargo/visit-cells";
-import { ExportBooking } from "./export-booking-client";
+import { ExportBooking, ExportCargoUnit, ExportDropOff } from "./export-booking-client";
 
 // Shared by the BCO's, the Transportation Coordinator's and the Terminal Operator's export tables (and Home).
-// One row per booking; the row keeps the booking, so the search box matches its number, vessel and every unit ID.
-export type BookingRow = { booking: ExportBooking; bookingNumber: string };
+// Upcoming: one row per booking that still has units to drop off (`units`); units already on a drop-off are
+// counted in `onDropOffCount`. The row keeps the booking, so the search box matches its number and every unit ID.
+export type BookingRow = { booking: ExportBooking; bookingNumber: string; units: ExportCargoUnit[]; onDropOffCount: number };
 
-export const toBookingRows = (bookings: ExportBooking[]): BookingRow[] =>
-  bookings.map((booking) => ({ booking, bookingNumber: booking.bookingNumber }));
+// Drop-off statuses that keep a unit on the drop-off (a denied, cancelled or no-show one frees it).
+export const HOLDING_DROP_OFF_STATUSES: ExportDropOff["status"][] = ["REQUESTED", "CONFIRMED", "IN_PROGRESS", "COMPLETED"];
+
+// The drop-off each unit is on (the caller's own; a TC isn't sent other TCs').
+export function unitDropOffs(booking: ExportBooking) {
+  const byUnit = new Map<string, ExportDropOff>();
+  for (const d of booking.dropOffs ?? []) {
+    if (!HOLDING_DROP_OFF_STATUSES.includes(d.status)) continue;
+    for (const id of d.cargoUnitIDs) byUnit.set(id, d);
+  }
+  return byUnit;
+}
+
+export function toBookingRows(bookings: ExportBooking[]): BookingRow[] {
+  return bookings
+    .map((booking) => {
+      const taken = unitDropOffs(booking);
+      const units = booking.cargoUnits.filter((u) => !taken.has(u.cargoUnitID) && !u.reservedByOther);
+      return { booking, bookingNumber: booking.bookingNumber, units, onDropOffCount: booking.cargoUnits.length - units.length };
+    })
+    // A booking whose units are all on drop-offs leaves Upcoming (its drop-offs are in Ongoing and Completed).
+    .filter((row) => row.units.length > 0 || row.booking.cargoUnits.length === 0);
+}
 
 export function CancelledBadge() {
   return <Badge className={cn(BADGE_SHAPE, "bg-red-50 hover:bg-red-50/80 text-red-700")}>Cancelled by line</Badge>;
@@ -38,33 +60,20 @@ export const bookingBcoColumn: ColumnDef<BookingRow> = {
   cell: ({ row }) => <NameWithEmail name={row.original.booking.bcoName} email={row.original.booking.bcoEmail} />,
 };
 
-export const vesselColumn: ColumnDef<BookingRow> = {
-  id: "vessel",
-  header: "Vessel",
-  cell: ({ row }) => {
-    const b = row.original.booking;
-    return (
-      <div className="whitespace-nowrap">
-        <p>{b.vesselName ?? "—"}</p>
-        <p className="text-xs text-gray-500">
-          {[b.outboundVoyageNumber && `Voyage ${b.outboundVoyageNumber}`, b.shippingLine].filter(Boolean).join(" · ")}
-        </p>
-      </div>
-    );
-  },
-};
-
-// "40 units", the first IDs, the line items ("Ro-Ro 40 · Breakbulk 20") and View all.
+// "20 units to drop off", the first IDs, how many more are on a drop-off (else the line items, "Ro-Ro 40 · Breakbulk
+// 20") and View all (every unit on the booking).
 export function bookingUnitsColumn(onView: (b: ExportBooking) => void): ColumnDef<BookingRow> {
   return {
     id: "cargoUnits",
     header: "Cargo Units",
     cell: ({ row }) => {
-      const b = row.original.booking;
+      const { booking: b, units, onDropOffCount } = row.original;
       return (
         <CargoUnitsSummary
-          ids={b.cargoUnits.map((u) => u.cargoUnitID)}
-          note={b.lineItems.map((li) => `${li.type} ${li.quantity}`).join(" · ") || undefined}
+          ids={units.map((u) => u.cargoUnitID)}
+          heading={`${units.length} unit${units.length === 1 ? "" : "s"} to drop off`}
+          note={onDropOffCount > 0 ? `${onDropOffCount} more on a drop-off` : b.lineItems.map((li) => `${li.type} ${li.quantity}`).join(" · ") || undefined}
+          total={b.cargoUnits.length}
           onView={b.cargoUnits.length ? () => onView(b) : undefined}
         />
       );
@@ -134,20 +143,41 @@ export function assignBookingColumn(onAssign: (b: ExportBooking) => void): Colum
   };
 }
 
-// Every cargo unit on a booking, searchable. Pass the latest copy of the booking so the list updates live.
+export const exportUnitListRow = (u: ExportCargoUnit) => ({
+  cargoUnitID: u.cargoUnitID,
+  cargoType: u.cargoType,
+  description: u.description,
+  weight: u.weight,
+  weightUnit: u.weightUnit,
+  hazmatClass: u.hazmatClass,
+});
+
+const DROP_OFF_STAGE: Record<string, string> = {
+  REQUESTED: "Requested",
+  CONFIRMED: "Ongoing",
+  IN_PROGRESS: "Ongoing",
+  COMPLETED: "Dropped off",
+};
+
+// Every cargo unit on a booking, searchable, with the drop-off each is on. Pass the latest copy of the booking so
+// the list updates live.
 export function BookingUnitsDialog({ booking, onClose }: { booking: ExportBooking | null; onClose: () => void }) {
+  const taken = booking ? unitDropOffs(booking) : new Map<string, ExportDropOff>();
+  // The Reservation column shows only once some unit is on a drop-off.
+  const anyTaken = taken.size > 0 || Boolean(booking?.cargoUnits.some((u) => u.reservedByOther));
   return (
     <CargoUnitsDialog
       open={booking !== null}
       title={`Cargo Units on ${booking?.bookingNumber ?? "this booking"}`}
-      units={(booking?.cargoUnits ?? []).map((u) => ({
-        cargoUnitID: u.cargoUnitID,
-        cargoType: u.cargoType,
-        description: u.description,
-        weight: u.weight,
-        weightUnit: u.weightUnit,
-        hazmatClass: u.hazmatClass,
-      }))}
+      units={(booking?.cargoUnits ?? []).map((u) => {
+        const d = taken.get(u.cargoUnitID);
+        const reservation = d
+          ? { title: d.confirmationCode, detail: DROP_OFF_STAGE[d.status] }
+          : u.reservedByOther
+            ? { title: "", detail: "Another Transportation Coordinator" }
+            : null;
+        return { ...exportUnitListRow(u), reservation: anyTaken ? reservation : undefined };
+      })}
       onClose={onClose}
     />
   );

@@ -3,6 +3,21 @@ import { DataTable, TerminalOperatorDataTableMeta } from "./data-table.tsx";
 import { columns, completedReservationColumns, ongoingReservationColumns, OngoingReservationRow, OngoingUnitRow } from "./columns";
 import { useActiveReservations } from "../reservation-cargo/active-reservations-context";
 import { CargoUnitsDialog } from "../reservation-cargo/cargo-units-dialog";
+import { DropOffRow, useWithExports } from "../export_bookings/export-drop-offs";
+
+// Home: which export drop-off column goes under each import column (none, e.g. Record Outcome: a dash).
+const ONGOING_PAIRS = {
+  billOfLading: "bookingNumber",
+  confirmationCode: "confirmationCode",
+  cargoUnits: "cargoUnits",
+  bco: "bco",
+  transportationCoordinator: "transportationCoordinator",
+  dateRequested: "dateRequested",
+  status: "status",
+};
+const COMPLETED_PAIRS = { ...ONGOING_PAIRS, datePickedUp: "dateDroppedOff" };
+const COMPLETED_HEADERS = { datePickedUp: "Date Picked Up / Dropped Off" };
+const visitDate = (r: OngoingReservationRow) => r.visit?.startAt;
 
 // TO Ongoing and Completed: one row per reservation, its units in the Cargo Units cell ("View all" lists them). The
 // rows still start from the page's cargo-unit lists; units on the same visit are merged into its row. A unit with no
@@ -58,14 +73,16 @@ function VisitUnitsDialog({ reservationId, onClose }: { reservationId: string | 
   );
 }
 
-function OngoingReservationsTable({ data, meta }: { data: OngoingUnitRow[]; meta?: TerminalOperatorDataTableMeta }) {
+function OngoingReservationsTable({ data, meta, exports }: { data: OngoingUnitRow[]; meta?: TerminalOperatorDataTableMeta; exports?: DropOffRow[] }) {
   const [viewingId, setViewingId] = useState<string | null>(null);
   const rows = useReservationRows(data, "active");
   const tableColumns = useMemo(() => ongoingReservationColumns(setViewingId), []);
+  const table = useWithExports({ importColumns: tableColumns, importRows: rows, exports, pairs: ONGOING_PAIRS, importDate: visitDate });
   return (
     <>
-      <DataTable columns={tableColumns} data={rows} meta={meta} />
+      <DataTable columns={table.columns} data={table.rows} meta={meta} />
       <VisitUnitsDialog reservationId={viewingId} onClose={() => setViewingId(null)} />
+      {table.dialog}
     </>
   );
 }
@@ -74,10 +91,12 @@ interface TerminalBookingsTableProps {
   data: any[];
   status: string;
   meta: any;
+  // Home (Ongoing and Completed): export drop-offs too (read-only until X-3), with a Type column.
+  exports?: DropOffRow[];
 }
 
-export function TerminalBookingsTable({ data, status, meta }: TerminalBookingsTableProps) {
-  if (status === "Ongoing") return <OngoingReservationsTable data={data} meta={meta} />;
+export function TerminalBookingsTable({ data, status, meta, exports }: TerminalBookingsTableProps) {
+  if (status === "Ongoing") return <OngoingReservationsTable data={data} meta={meta} exports={exports} />;
   return (
     <DataTable columns={columns(status)} data={data} meta={meta} />
   )
@@ -89,14 +108,24 @@ export function TerminalBookingModification({ data, status, meta }: TerminalBook
   )
 }
 
-export function TerminalBookingsCompleted({ data }: TerminalBookingsTableProps) {
+export function TerminalBookingsCompleted({ data, exports }: TerminalBookingsTableProps) {
   const [viewingId, setViewingId] = useState<string | null>(null);
   const rows = useReservationRows(data, "completed");
   const tableColumns = useMemo(() => completedReservationColumns(setViewingId), []);
+  const table = useWithExports({
+    importColumns: tableColumns,
+    importRows: rows,
+    exports,
+    pairs: COMPLETED_PAIRS,
+    headers: COMPLETED_HEADERS,
+    importDate: visitDate,
+    newestFirst: true,
+  });
   return (
     <>
-      <DataTable columns={tableColumns} data={rows} />
+      <DataTable columns={table.columns} data={table.rows} />
       <VisitUnitsDialog reservationId={viewingId} onClose={() => setViewingId(null)} />
+      {table.dialog}
     </>
   );
 }

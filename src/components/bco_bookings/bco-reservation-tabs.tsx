@@ -39,12 +39,13 @@ import {
   toBookingRows,
 } from "../export_bookings/export-booking-columns";
 import { AssignExportBookingDialog, useOpenBooking } from "../export_bookings/export-reservation-tabs";
-import { combineColumns, combineRows } from "../export_bookings/combined-upcoming";
+import { combineColumns, combineRows } from "../export_bookings/combined-table";
+import { PARTY_STAGES, useDropOffRows, useWithExports } from "../export_bookings/export-drop-offs";
 
 type BcoReservationTabsProps = {
   // Bump to reload, e.g. from the live cargo-update channel.
   refreshKey?: number;
-  // Home: Upcoming also lists the BCO's export bookings, with a Type column.
+  // Home: every tab also lists the BCO's exports (bookings, drop-offs), with a Type column.
   includeExports?: boolean;
   fetchTransportationCoordinators: () => Promise<User[] | undefined>;
 };
@@ -67,6 +68,25 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
   const units = useReservationUnits(useMemo(() => [...ongoing, ...completed], [ongoing, completed]));
   const ongoingColumns = useMemo(() => ongoingReservationColumns(units.open), [units.open]);
   const completedColumns = useMemo(() => [...reservationColumns("transportationCoordinator", units.open), ...pickedUpColumns], [units.open]);
+  // Home: export drop-offs in Ongoing and Completed.
+  const exportOngoing = useDropOffRows(exportsList.bookings, PARTY_STAGES.ongoing);
+  const exportCompleted = useDropOffRows(exportsList.bookings, PARTY_STAGES.completed);
+  const ongoingTable = useWithExports({
+    importColumns: ongoingColumns,
+    importRows: ongoing,
+    exports: includeExports ? exportOngoing : undefined,
+    pairs: ONGOING_PAIRS,
+    importDate: reservationDate,
+  });
+  const completedTable = useWithExports({
+    importColumns: completedColumns,
+    importRows: completed,
+    exports: includeExports ? exportCompleted : undefined,
+    pairs: COMPLETED_PAIRS,
+    headers: COMPLETED_HEADERS,
+    importDate: reservationDate,
+    newestFirst: true,
+  });
 
   // The dialog reads the BL from the latest list, so it shows changes made while it's open.
   const assigningBl = assigning ? bills.find((b) => b.billOfLading === assigning) ?? null : null;
@@ -75,7 +95,10 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
     [viewing.open]
   );
   // Home: Bills of Lading and export bookings together.
-  const combinedRows = useMemo(() => combineRows(upcoming, toBookingRows(exportsList.bookings)), [upcoming, exportsList.bookings]);
+  const combinedRows = useMemo(
+    () => combineRows(upcoming, toBookingRows(exportsList.bookings), { import: (r) => r.bl.arrivalDate, export: (r) => r.booking.beginReceiveDate }),
+    [upcoming, exportsList.bookings]
+  );
   const combinedColumns = useMemo(
     () =>
       combineColumns(
@@ -107,6 +130,7 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
     <>
       {error && <p className="mb-2 text-sm text-red-600">Couldn't load your Bills of Lading: {error}</p>}
       {!loaded && <p className="mb-2 text-sm text-gray-500">Loading Bills of Lading…</p>}
+      {includeExports && exportsList.error && <p className="mb-2 text-sm text-red-600">Couldn't load your export bookings: {exportsList.error}</p>}
       <Tabs defaultValue="upcoming">
         <TabsList className={TABS_LIST_CLASS}>
           <TabsTrigger value="upcoming" className={TAB_CLASS}>Upcoming</TabsTrigger>
@@ -121,10 +145,10 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
           )}
         </TabsContent>
         <TabsContent value="ongoing">
-          <DataTable columns={ongoingColumns} data={ongoing} />
+          <DataTable columns={ongoingTable.columns} data={ongoingTable.rows} />
         </TabsContent>
         <TabsContent value="completed">
-          <DataTable columns={completedColumns} data={completed} />
+          <DataTable columns={completedTable.columns} data={completedTable.rows} />
         </TabsContent>
       </Tabs>
 
@@ -147,9 +171,24 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
         </>
       )}
       {units.dialog}
+      {ongoingTable.dialog}
+      {completedTable.dialog}
     </>
   );
 }
+
+// Home: which export drop-off column goes under each import column (none: a dash).
+const ONGOING_PAIRS = {
+  billOfLading: "bookingNumber",
+  confirmationCode: "confirmationCode",
+  cargoUnits: "cargoUnits",
+  transportationCoordinator: "transportationCoordinator",
+  dateRequested: "dateRequested",
+  status: "status",
+};
+const COMPLETED_PAIRS = { ...ONGOING_PAIRS, datePickedUp: "dateDroppedOff" };
+const COMPLETED_HEADERS = { datePickedUp: "Date Picked Up / Dropped Off" };
+const reservationDate = (r: ReservationRow) => r.reservation?.startAt;
 
 const coordinatorsColumn: ColumnDef<BlRow> = {
   id: "transportationCoordinators",
