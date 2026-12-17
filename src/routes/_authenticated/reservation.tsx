@@ -342,7 +342,7 @@ useEffect(() => {
   if (!userAttributes.role) {
     return (
       <div className="w-full px-6 py-6 md:px-10 md:py-8">
-        <h1 className="text-2xl font-bold text-gray-900">Cargo Reservations</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Import Reservations</h1>
       </div>
     )
   }
@@ -350,7 +350,7 @@ useEffect(() => {
   if (userAttributes.role === "Terminal Operator") {
     return (
       <div className="w-full px-6 py-6 md:px-10 md:py-8">
-        <h1 className="mb-6 text-2xl leading-none font-semibold text-gray-900">Cargo Reservations</h1>
+        <h1 className="mb-6 text-2xl leading-none font-semibold text-gray-900">Import Reservations</h1>
         <ActiveReservationsProvider viewer="TERMINAL_OPERATOR" refreshKey={refresh} onChanged={async () => { await Promise.all([fetchterminal_operator_ongoing(), fetchTermOperatorCBookingsContainers(), fetchTerminalOperatorModified()]); }}>
         <Tabs defaultValue="requested">
           <TabsList className="flex flex-wrap items-stretch justify-normal gap-x-6 gap-y-2 w-full h-auto min-h-[1.875rem] sm:h-[1.875rem] mb-4 p-0 bg-transparent border-b border-gray-200">
@@ -388,7 +388,7 @@ useEffect(() => {
           || (userAttributes.role === 'Third Party Logistics Provider')){
     return (
       <div className="w-full px-6 py-6 md:px-10 md:py-8">
-        <h1 className="mb-6 text-2xl leading-none font-semibold text-gray-900">Cargo Reservations</h1>
+        <h1 className="mb-6 text-2xl leading-none font-semibold text-gray-900">Import Reservations</h1>
         <ActiveReservationsProvider viewer="TRANSPORTATION_COORDINATOR" refreshKey={refresh}>
         <TcReservationTabs refreshKey={refresh} />
         </ActiveReservationsProvider>
@@ -401,7 +401,7 @@ useEffect(() => {
   {
     return (
       <div className="w-full px-6 py-6 md:px-10 md:py-8">
-        <h1 className="mb-6 text-2xl leading-none font-semibold text-gray-900">Cargo Reservations</h1>
+        <h1 className="mb-6 text-2xl leading-none font-semibold text-gray-900">Import Reservations</h1>
         <ActiveReservationsProvider viewer="CARGO_OWNER" refreshKey={refresh}>
         <BcoReservationTabs refreshKey={refresh} fetchTransportationCoordinators={fetchTransportationCoordinators} />
         </ActiveReservationsProvider>

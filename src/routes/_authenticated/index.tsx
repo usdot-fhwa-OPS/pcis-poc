@@ -509,7 +509,7 @@ function Index() {
             <TransOpAnalyticsDashboard data={analyticsData.data as TransOpAnalyticsData} variant="compact" />
           )}
           <ActiveReservationsProvider viewer="TRANSPORTATION_COORDINATOR" refreshKey={refresh}>
-          <TcReservationTabs refreshKey={refresh} />
+          <TcReservationTabs refreshKey={refresh} includeExports />
           </ActiveReservationsProvider>
         </div>
       );
@@ -529,7 +529,7 @@ function Index() {
             <BcoAnalyticsDashboard data={analyticsData.data as BCOAnalyticsData} variant="compact" />
           )}
           <ActiveReservationsProvider viewer="CARGO_OWNER" refreshKey={refresh}>
-          <BcoReservationTabs refreshKey={refresh} fetchTransportationCoordinators={fetchTransportationCoordinators} />
+          <BcoReservationTabs refreshKey={refresh} fetchTransportationCoordinators={fetchTransportationCoordinators} includeExports />
           </ActiveReservationsProvider>
         </div>
       );

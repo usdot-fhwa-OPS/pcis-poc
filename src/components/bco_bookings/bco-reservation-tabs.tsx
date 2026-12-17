@@ -27,18 +27,36 @@ import {
 import { NameWithEmail } from "../reservation-cargo/name-with-email";
 import { VisitStatusCell } from "../reservation-cargo/visit-cells";
 import { User } from "../users/columns";
+import { useExportBookings } from "../export_bookings/export-booking-client";
+import {
+  assignBookingColumn,
+  bookingNumberColumn,
+  bookingTerminalColumn,
+  bookingUnitsColumn,
+  BookingUnitsDialog,
+  coordinatorsColumn as bookingCoordinatorsColumn,
+  receiveFromColumn,
+  toBookingRows,
+} from "../export_bookings/export-booking-columns";
+import { AssignExportBookingDialog, useOpenBooking } from "../export_bookings/export-reservation-tabs";
+import { combineColumns, combineRows } from "../export_bookings/combined-upcoming";
 
 type BcoReservationTabsProps = {
   // Bump to reload, e.g. from the live cargo-update channel.
   refreshKey?: number;
+  // Home: Upcoming also lists the BCO's export bookings, with a Type column.
+  includeExports?: boolean;
   fetchTransportationCoordinators: () => Promise<User[] | undefined>;
 };
 
 // The BCO's view (Dec 2026): Bills of Lading from the reservation backend. The BCO assigns a whole BL to one or more
 // Transportation Coordinators, who reserve its units once released and hold-free. Ongoing and Completed list the
 // units on visits, with each visit's status from ActiveReservationsProvider.
-export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators }: BcoReservationTabsProps) {
+export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators, includeExports = false }: BcoReservationTabsProps) {
   const { bills, loaded, error, reload } = useBillsOfLading(refreshKey);
+  const exportsList = useExportBookings(refreshKey, includeExports);
+  const viewingBooking = useOpenBooking(exportsList.bookings);
+  const assigningBooking = useOpenBooking(exportsList.bookings);
   const [assigning, setAssigning] = useState<string | null>(null);
   const viewing = useOpenBl(bills);
 
@@ -56,6 +74,34 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
     () => [blIdColumn, ...blSummaryColumns(viewing.open), coordinatorsColumn, assignColumn(setAssigning)],
     [viewing.open]
   );
+  // Home: Bills of Lading and export bookings together.
+  const combinedRows = useMemo(() => combineRows(upcoming, toBookingRows(exportsList.bookings)), [upcoming, exportsList.bookings]);
+  const combinedColumns = useMemo(
+    () =>
+      combineColumns(
+        upcomingColumns,
+        [
+          bookingNumberColumn,
+          bookingUnitsColumn(viewingBooking.open),
+          bookingTerminalColumn,
+          receiveFromColumn,
+          bookingCoordinatorsColumn,
+          assignBookingColumn(assigningBooking.open),
+        ],
+        {
+          billOfLading: "bookingNumber",
+          cargoUnits: "cargoUnits",
+          terminal: "terminal",
+          cargoStatus: null,
+          holds: null,
+          arrival: "receiveFrom",
+          transportationCoordinators: "transportationCoordinators",
+          assign: "assign",
+        },
+        { billOfLading: "Bill of Lading / Booking", arrival: "Est. Arrival / Receive From" }
+      ),
+    [upcomingColumns, viewingBooking.open, assigningBooking.open]
+  );
 
   return (
     <>
@@ -68,7 +114,11 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
           <TabsTrigger value="completed" className={TAB_CLASS}>Completed</TabsTrigger>
         </TabsList>
         <TabsContent value="upcoming">
-          <DataTable columns={upcomingColumns} data={upcoming} searchPlaceholder="Search Bill of Lading or cargo unit..." />
+          {includeExports ? (
+            <DataTable columns={combinedColumns} data={combinedRows} searchPlaceholder="Search Bill of Lading, booking number or cargo unit..." />
+          ) : (
+            <DataTable columns={upcomingColumns} data={upcoming} searchPlaceholder="Search Bill of Lading or cargo unit..." />
+          )}
         </TabsContent>
         <TabsContent value="ongoing">
           <DataTable columns={ongoingColumns} data={ongoing} />
@@ -85,6 +135,17 @@ export function BcoReservationTabs({ refreshKey, fetchTransportationCoordinators
         onChanged={reload}
       />
       <BlUnitsDialog bl={viewing.bl} onClose={viewing.close} />
+      {includeExports && (
+        <>
+          <AssignExportBookingDialog
+            booking={assigningBooking.booking}
+            fetchTransportationCoordinators={fetchTransportationCoordinators}
+            onClose={assigningBooking.close}
+            onChanged={exportsList.reload}
+          />
+          <BookingUnitsDialog booking={viewingBooking.booking} onClose={viewingBooking.close} />
+        </>
+      )}
       {units.dialog}
     </>
   );

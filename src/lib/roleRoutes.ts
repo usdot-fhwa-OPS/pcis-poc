@@ -2,7 +2,8 @@ import type React from 'react'
 import {
   Anchor,
   BarChart,
-  CalendarClock,
+  CalendarArrowDown,
+  CalendarArrowUp,
   Container,
   FileUp,
   Gauge,
@@ -46,7 +47,8 @@ export const ROLE_ROUTES: Record<UserRole, RoleRouteConfig> = {
       { title: 'Available Users', url: '/operators', icon: User },
       { title: 'Upload Manifest', url: '/import', icon: FileUp },
       { title: 'Upcoming Cargo', url: '/cargo', icon: Container },
-      { title: 'Cargo Reservations', url: '/reservation', icon: CalendarClock },
+      { title: 'Import Reservations', url: '/reservation', icon: CalendarArrowDown },
+      { title: 'Export Reservations', url: '/export-reservation', icon: CalendarArrowUp },
       { title: 'Analytics', url: '/analytics', icon: BarChart },
     ],
     additionalRoutes: ['/notifications', '/berth-requests'],
@@ -55,7 +57,8 @@ export const ROLE_ROUTES: Record<UserRole, RoleRouteConfig> = {
     navItems: [
       { title: 'Home', url: '/', icon: Home },
       { title: 'Hazardous Cargo', url: '/hazardous-cargo', icon: TriangleAlert },
-      { title: 'Cargo Reservations', url: '/reservation', icon: CalendarClock },
+      { title: 'Import Reservations', url: '/reservation', icon: CalendarArrowDown },
+      { title: 'Export Reservations', url: '/export-reservation', icon: CalendarArrowUp },
       { title: 'Analytics', url: '/analytics', icon: BarChart },
     ],
     additionalRoutes: ['/notifications'],
@@ -79,7 +82,8 @@ export const ROLE_ROUTES: Record<UserRole, RoleRouteConfig> = {
   'Trucking Operator': {
     navItems: [
       { title: 'Home', url: '/', icon: Home },
-      { title: 'Cargo Reservations', url: '/reservation', icon: CalendarClock },
+      { title: 'Import Reservations', url: '/reservation', icon: CalendarArrowDown },
+      { title: 'Export Reservations', url: '/export-reservation', icon: CalendarArrowUp },
       { title: 'Analytics', url: '/analytics', icon: BarChart },
     ],
     additionalRoutes: ['/notifications'],
@@ -87,7 +91,8 @@ export const ROLE_ROUTES: Record<UserRole, RoleRouteConfig> = {
   'Rail Operator': {
     navItems: [
       { title: 'Home', url: '/', icon: Home },
-      { title: 'Cargo Reservations', url: '/reservation', icon: CalendarClock },
+      { title: 'Import Reservations', url: '/reservation', icon: CalendarArrowDown },
+      { title: 'Export Reservations', url: '/export-reservation', icon: CalendarArrowUp },
       { title: 'Analytics', url: '/analytics', icon: BarChart },
     ],
     additionalRoutes: ['/notifications'],
@@ -95,7 +100,8 @@ export const ROLE_ROUTES: Record<UserRole, RoleRouteConfig> = {
   'Third Party Logistics Provider': {
     navItems: [
       { title: 'Home', url: '/', icon: Home },
-      { title: 'Cargo Reservations', url: '/reservation', icon: CalendarClock },
+      { title: 'Import Reservations', url: '/reservation', icon: CalendarArrowDown },
+      { title: 'Export Reservations', url: '/export-reservation', icon: CalendarArrowUp },
       { title: 'Available Operators', url: '/available-operators', icon: Truck },
     ],
     additionalRoutes: ['/notifications'],

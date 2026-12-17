@@ -15,6 +15,7 @@
   import { createReservationTrackingRoutes } from "./reservation-tracking.mjs";
   import { createReservationLifecycleRoutes } from "./reservation-lifecycle.mjs";
   import { createBillOfLadingRoutes } from "./bill-of-lading.mjs";
+  import { createExportBookingRoutes } from "./export-booking.mjs";
 
 
   const RESERVATIONS_TABLE = process.env.RESERVATIONS_TABLE || "Reservations";
@@ -575,6 +576,7 @@
   const reservationTrackingRoutes = createReservationTrackingRoutes({ db: dynamo, response });
   const reservationLifecycleRoutes = createReservationLifecycleRoutes({ db: dynamo, response });
   const billOfLadingRoutes = createBillOfLadingRoutes({ db: dynamo, response });
+  const exportBookingRoutes = createExportBookingRoutes({ db: dynamo, response });
 
   // The EventBridge rule that runs every minute (I-6): CONFIRMED visits become IN_PROGRESS when their slot starts.
   const isScheduledEvent = (event) => event?.source === "aws.events" && event?.["detail-type"] === "Scheduled Event";
@@ -650,6 +652,14 @@
           return await billOfLadingRoutes.removeBillOfLadingAssignment(event);
         case "POST /respondBillOfLadingAssignment":
           return await billOfLadingRoutes.respondBillOfLadingAssignment(event);
+        case "GET /listExportBookings":
+          return await exportBookingRoutes.listExportBookings(event);
+        case "POST /assignExportBooking":
+          return await exportBookingRoutes.assignExportBooking(event);
+        case "POST /removeExportBookingAssignment":
+          return await exportBookingRoutes.removeExportBookingAssignment(event);
+        case "POST /respondExportBookingAssignment":
+          return await exportBookingRoutes.respondExportBookingAssignment(event);
 
         
         case "POST /public/track":

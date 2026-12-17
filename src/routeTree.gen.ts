@@ -18,6 +18,7 @@ import { Route as AuthenticatedOperatorsRouteImport } from './routes/_authentica
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as AuthenticatedImportRouteImport } from './routes/_authenticated/import'
 import { Route as AuthenticatedHazardousCargoRouteImport } from './routes/_authenticated/hazardous-cargo'
+import { Route as AuthenticatedExportReservationRouteImport } from './routes/_authenticated/export-reservation'
 import { Route as AuthenticatedCargoRouteImport } from './routes/_authenticated/cargo'
 import { Route as AuthenticatedCapacityRouteImport } from './routes/_authenticated/capacity'
 import { Route as AuthenticatedBerthVesselRouteImport } from './routes/_authenticated/berth-vessel'
@@ -77,6 +78,12 @@ const AuthenticatedHazardousCargoRoute =
   AuthenticatedHazardousCargoRouteImport.update({
     id: '/hazardous-cargo',
     path: '/hazardous-cargo',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedExportReservationRoute =
+  AuthenticatedExportReservationRouteImport.update({
+    id: '/export-reservation',
+    path: '/export-reservation',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedCargoRoute = AuthenticatedCargoRouteImport.update({
@@ -163,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/berth-vessel': typeof AuthenticatedBerthVesselRoute
   '/capacity': typeof AuthenticatedCapacityRoute
   '/cargo': typeof AuthenticatedCargoRoute
+  '/export-reservation': typeof AuthenticatedExportReservationRoute
   '/hazardous-cargo': typeof AuthenticatedHazardousCargoRouteWithChildren
   '/import': typeof AuthenticatedImportRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
@@ -184,6 +192,7 @@ export interface FileRoutesByTo {
   '/berth-vessel': typeof AuthenticatedBerthVesselRoute
   '/capacity': typeof AuthenticatedCapacityRoute
   '/cargo': typeof AuthenticatedCargoRoute
+  '/export-reservation': typeof AuthenticatedExportReservationRoute
   '/hazardous-cargo': typeof AuthenticatedHazardousCargoRouteWithChildren
   '/import': typeof AuthenticatedImportRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
@@ -208,6 +217,7 @@ export interface FileRoutesById {
   '/_authenticated/berth-vessel': typeof AuthenticatedBerthVesselRoute
   '/_authenticated/capacity': typeof AuthenticatedCapacityRoute
   '/_authenticated/cargo': typeof AuthenticatedCargoRoute
+  '/_authenticated/export-reservation': typeof AuthenticatedExportReservationRoute
   '/_authenticated/hazardous-cargo': typeof AuthenticatedHazardousCargoRouteWithChildren
   '/_authenticated/import': typeof AuthenticatedImportRoute
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
@@ -233,6 +243,7 @@ export interface FileRouteTypes {
     | '/berth-vessel'
     | '/capacity'
     | '/cargo'
+    | '/export-reservation'
     | '/hazardous-cargo'
     | '/import'
     | '/notifications'
@@ -254,6 +265,7 @@ export interface FileRouteTypes {
     | '/berth-vessel'
     | '/capacity'
     | '/cargo'
+    | '/export-reservation'
     | '/hazardous-cargo'
     | '/import'
     | '/notifications'
@@ -277,6 +289,7 @@ export interface FileRouteTypes {
     | '/_authenticated/berth-vessel'
     | '/_authenticated/capacity'
     | '/_authenticated/cargo'
+    | '/_authenticated/export-reservation'
     | '/_authenticated/hazardous-cargo'
     | '/_authenticated/import'
     | '/_authenticated/notifications'
@@ -355,6 +368,13 @@ declare module '@tanstack/react-router' {
       path: '/hazardous-cargo'
       fullPath: '/hazardous-cargo'
       preLoaderRoute: typeof AuthenticatedHazardousCargoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/export-reservation': {
+      id: '/_authenticated/export-reservation'
+      path: '/export-reservation'
+      fullPath: '/export-reservation'
+      preLoaderRoute: typeof AuthenticatedExportReservationRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/cargo': {
@@ -471,6 +491,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedBerthVesselRoute: typeof AuthenticatedBerthVesselRoute
   AuthenticatedCapacityRoute: typeof AuthenticatedCapacityRoute
   AuthenticatedCargoRoute: typeof AuthenticatedCargoRoute
+  AuthenticatedExportReservationRoute: typeof AuthenticatedExportReservationRoute
   AuthenticatedHazardousCargoRoute: typeof AuthenticatedHazardousCargoRouteWithChildren
   AuthenticatedImportRoute: typeof AuthenticatedImportRoute
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
@@ -494,6 +515,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedBerthVesselRoute: AuthenticatedBerthVesselRoute,
   AuthenticatedCapacityRoute: AuthenticatedCapacityRoute,
   AuthenticatedCargoRoute: AuthenticatedCargoRoute,
+  AuthenticatedExportReservationRoute: AuthenticatedExportReservationRoute,
   AuthenticatedHazardousCargoRoute:
     AuthenticatedHazardousCargoRouteWithChildren,
   AuthenticatedImportRoute: AuthenticatedImportRoute,

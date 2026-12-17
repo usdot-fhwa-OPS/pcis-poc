@@ -29,11 +29,17 @@ import {
 import { useActiveReservations } from "../reservation-cargo/active-reservations-context";
 import { CoordinatorModifyCell, VisitStatusCell } from "../reservation-cargo/visit-cells";
 import { ReservePickupDialog } from "../reservation-cargo/reserve-pickup-dialog";
+import { ExportBooking, exportBookingKey, respondExportBookingAssignment, useExportBookings } from "../export_bookings/export-booking-client";
+import { BookingUnitsDialog, toBookingRows } from "../export_bookings/export-booking-columns";
+import { DeclineBookingDialog, tcBookingColumns, useOpenBooking } from "../export_bookings/export-reservation-tabs";
+import { combineColumns, combineRows } from "../export_bookings/combined-upcoming";
 import { ReservationConfirmationDetails, ReservationConfirmationDialog } from "../reservation-cargo/reservation-confirmation-dialog";
 
 type TcReservationTabsProps = {
   // Bump to reload, e.g. from the live cargo-update channel.
   refreshKey?: number;
+  // Home: Upcoming also lists the export bookings assigned to them, with a Type column.
+  includeExports?: boolean;
 };
 
 type RowActions = {
@@ -48,7 +54,7 @@ type RowActions = {
 // The Transportation Coordinator's view (Dec 2026): the Bills of Lading BCOs assigned to them. They accept or decline
 // each once; once accepted they reserve its units that are released and hold-free (a BL can be shared with other
 // TCs, and a unit is whoever reserves it first). Ongoing and Completed list the units on their own reservations.
-export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
+export function TcReservationTabs({ refreshKey, includeExports = false }: TcReservationTabsProps) {
   const ctx = useActiveReservations();
   const { bills, loaded, error, reload } = useBillsOfLading(refreshKey);
   const viewing = useOpenBl(bills);
@@ -100,6 +106,53 @@ export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
     [busyBl, respond, requested, viewing.open, refreshKey]
   );
 
+  // Home: Bills of Lading and export bookings together.
+  const exportsList = useExportBookings(refreshKey, includeExports);
+  const viewingBooking = useOpenBooking(exportsList.bookings);
+  const [decliningBooking, setDecliningBooking] = useState<ExportBooking | null>(null);
+  const [busyBooking, setBusyBooking] = useState<string | null>(null);
+  const reloadBookings = exportsList.reload;
+  const respondBooking = useCallback(
+    async (b: ExportBooking, decision: "ACCEPT" | "DECLINE") => {
+      setBusyBooking(exportBookingKey(b));
+      try {
+        await respondExportBookingAssignment({ terminalId: b.terminalId, bookingNumber: b.bookingNumber }, decision);
+        toast.success(decision === "ACCEPT" ? `Booking ${b.bookingNumber} accepted` : `Booking ${b.bookingNumber} declined`);
+        setDecliningBooking(null);
+        await reloadBookings();
+      } catch (e) {
+        toast.error((e as Error).message || "Your answer couldn't be saved. Please try again.");
+      } finally {
+        setBusyBooking(null);
+      }
+    },
+    [reloadBookings]
+  );
+  const combinedRows = useMemo(
+    () => combineRows(upcoming, toBookingRows(exportsList.bookings.filter((b) => b.assignments.some((a) => a.status !== "DECLINED")))),
+    [upcoming, exportsList.bookings]
+  );
+  const combinedColumns = useMemo(
+    () =>
+      combineColumns(
+        upcomingColumns,
+        tcBookingColumns(viewingBooking.open, { accept: (b) => respondBooking(b, "ACCEPT"), decline: setDecliningBooking, busyKey: busyBooking }),
+        {
+          billOfLading: "bookingNumber",
+          bco: "bco",
+          cargoUnits: "cargoUnits",
+          terminal: "terminal",
+          cargoStatus: null,
+          holds: null,
+          arrival: "receiveFrom",
+          assignment: "assignment",
+          actions: "actions",
+        },
+        { billOfLading: "Bill of Lading / Booking", arrival: "Est. Arrival / Receive From" }
+      ),
+    [upcomingColumns, viewingBooking.open, respondBooking, busyBooking]
+  );
+
   return (
     <>
       {error && <p className="mb-2 text-sm text-red-600">Couldn't load your Bills of Lading: {error}</p>}
@@ -111,7 +164,11 @@ export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
           <TabsTrigger value="completed" className={TAB_CLASS}>Completed</TabsTrigger>
         </TabsList>
         <TabsContent value="upcoming">
-          <DataTable columns={upcomingColumns} data={upcoming} searchPlaceholder="Search Bill of Lading or cargo unit..." />
+          {includeExports ? (
+            <DataTable columns={combinedColumns} data={combinedRows} searchPlaceholder="Search Bill of Lading, booking number or cargo unit..." />
+          ) : (
+            <DataTable columns={upcomingColumns} data={upcoming} searchPlaceholder="Search Bill of Lading or cargo unit..." />
+          )}
         </TabsContent>
         <TabsContent value="ongoing">
           <DataTable columns={ongoingColumns} data={ongoing} />
@@ -122,6 +179,17 @@ export function TcReservationTabs({ refreshKey }: TcReservationTabsProps) {
       </Tabs>
 
       <BlUnitsDialog bl={viewing.bl} onClose={viewing.close} />
+      {includeExports && (
+        <>
+          <BookingUnitsDialog booking={viewingBooking.booking} onClose={viewingBooking.close} />
+          <DeclineBookingDialog
+            booking={decliningBooking}
+            busy={decliningBooking !== null && busyBooking === exportBookingKey(decliningBooking)}
+            onClose={() => setDecliningBooking(null)}
+            onDecline={() => decliningBooking && respondBooking(decliningBooking, "DECLINE")}
+          />
+        </>
+      )}
       {units.dialog}
       <DeclineBlDialog
         billOfLading={declining}

@@ -14,6 +14,9 @@ export type CargoUnitListRow = {
   cargoUnitID: string;
   containerStatus?: string | null;
   holds?: string[];
+  // Export units: the kind of cargo (Ro-Ro, Breakbulk, Project) and what it is.
+  cargoType?: string | null;
+  description?: string | null;
   yardBlock?: string | null;
   weight?: string | number | null;
   weightUnit?: string | null;
@@ -90,18 +93,21 @@ function UnitsList({ title, units }: { title: string; units: CargoUnitListRow[] 
     holds: has((u) => u.holds),
     hazmat: units.some((u) => u.hazmatClass),
     reservation: has((u) => u.reservation),
+    type: has((u) => u.cargoType),
+    description: has((u) => u.description),
+    yard: has((u) => u.yardBlock),
   };
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return units.filter(
       (u) =>
         !q ||
-        [u.cargoUnitID, u.containerStatus, u.yardBlock, u.reservation?.title, u.reservation?.detail, ...(u.holds ?? []).map(holdLabel)].some((v) =>
+        [u.cargoUnitID, u.containerStatus, u.cargoType, u.description, u.yardBlock, u.reservation?.title, u.reservation?.detail, ...(u.holds ?? []).map(holdLabel)].some((v) =>
           v?.toLowerCase().includes(q)
         )
     );
   }, [units, search]);
-  const columnCount = 3 + Number(cols.status) + Number(cols.holds) + Number(cols.hazmat) + Number(cols.reservation);
+  const columnCount = 2 + Number(cols.yard) + Number(cols.type) + Number(cols.description) + Number(cols.status) + Number(cols.holds) + Number(cols.hazmat) + Number(cols.reservation);
 
   return (
     <>
@@ -122,9 +128,11 @@ function UnitsList({ title, units }: { title: string; units: CargoUnitListRow[] 
             <TableHeader className="sticky top-0 bg-white">
               <TableRow>
                 <TableHead>Cargo Unit ID</TableHead>
+                {cols.type && <TableHead>Type</TableHead>}
+                {cols.description && <TableHead>Description</TableHead>}
                 {cols.status && <TableHead>Cargo Status</TableHead>}
                 {cols.holds && <TableHead>Holds</TableHead>}
-                <TableHead>Yard</TableHead>
+                {cols.yard && <TableHead>Yard</TableHead>}
                 <TableHead>Weight</TableHead>
                 {cols.hazmat && <TableHead>Hazmat</TableHead>}
                 {cols.reservation && <TableHead>Reservation</TableHead>}
@@ -139,6 +147,8 @@ function UnitsList({ title, units }: { title: string; units: CargoUnitListRow[] 
                 shown.map((u) => (
                   <TableRow key={u.cargoUnitID}>
                     <TableCell className="whitespace-nowrap font-medium">{u.cargoUnitID}</TableCell>
+                    {cols.type && <TableCell className="whitespace-nowrap">{u.cargoType ?? "—"}</TableCell>}
+                    {cols.description && <TableCell>{u.description ?? "—"}</TableCell>}
                     {cols.status && <TableCell>{u.containerStatus !== undefined ? <CargoStatusBadge status={u.containerStatus} /> : "—"}</TableCell>}
                     {cols.holds && (
                       <TableCell>
@@ -151,7 +161,7 @@ function UnitsList({ title, units }: { title: string; units: CargoUnitListRow[] 
                         )}
                       </TableCell>
                     )}
-                    <TableCell>{u.yardBlock ?? "—"}</TableCell>
+                    {cols.yard && <TableCell>{u.yardBlock ?? "—"}</TableCell>}
                     <TableCell className="whitespace-nowrap">
                       {u.weight !== null && u.weight !== undefined && u.weight !== "" ? `${u.weight}${u.weightUnit ? ` ${u.weightUnit}` : ""}` : "—"}
                     </TableCell>
