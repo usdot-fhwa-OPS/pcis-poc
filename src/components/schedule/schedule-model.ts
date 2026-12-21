@@ -1,38 +1,28 @@
-import type { ScheduleDirection, ScheduledReservation } from "../reservation-cargo/reservation-manager-client";
+import type { ScheduledReservation } from "../reservation-cargo/reservation-manager-client";
 import type { DayCode, TerminalHours } from "../terminal-resource/terminal-resource-manager-client";
 import { toZonedWallClock } from "../reservation-cargo/reservation-format";
 
 export const DEFAULT_TIME_ZONE = "America/New_York";
 
-// ---------- Direction colours and status markers ----------
+// ---------- Block colour and status markers ----------
 
-export const DIRECTIONS: { value: ScheduleDirection; label: string; color: string }[] = [
-  { value: "IMPORT", label: "Import", color: "#2563eb" },
-  { value: "EXPORT", label: "Export", color: "#c2410c" },
-  { value: "MIXED", label: "Import & export", color: "#7c3aed" },
-];
+// The calendar shows import cargo only, so every block has the same colour; status is the marker.
+export const IMPORT_COLOR = "#2563eb";
 
-export const directionColor = (direction: string) =>
-  DIRECTIONS.find((d) => d.value === direction)?.color ?? "#475569";
-export const directionLabel = (direction: string) =>
-  DIRECTIONS.find((d) => d.value === direction)?.label ?? direction;
-
-// The Ongoing tab's statuses come first; they're the default filter.
+// The Ongoing tab's pickup statuses: a visit is late when any of its units is "Late for Pick Up"; otherwise it's
+// pending pickup, or in progress once its slot has started.
 export const STATUSES = [
-  { value: "CONFIRMED", label: "Confirmed" },
+  { value: "PENDING", label: "Pending pick up" },
   { value: "IN_PROGRESS", label: "In progress" },
-  { value: "REQUESTED", label: "Requested" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "NO_SHOW", label: "No show" },
-  { value: "CANCELLED", label: "Cancelled" },
+  { value: "LATE", label: "Late for pick up" },
 ] as const;
-export const ONGOING_STATUSES = ["CONFIRMED", "IN_PROGRESS"];
 
-export const statusLabel = (status: string) =>
-  STATUSES.find((s) => s.value === status)?.label ?? status.toLowerCase().replace(/_/g, " ");
+export function displayStatus(v: ScheduledReservation) {
+  if (v.late) return "LATE";
+  return v.status === "IN_PROGRESS" ? "IN_PROGRESS" : "PENDING";
+}
 
-// Closed visits are drawn faded so open ones stand out.
-export const isClosedStatus = (status: string) => ["COMPLETED", "NO_SHOW", "CANCELLED"].includes(status);
+export const statusLabel = (status: string) => STATUSES.find((s) => s.value === status)?.label ?? status;
 
 // ---------- Terminal hours → grid range and shading ----------
 
@@ -87,14 +77,13 @@ export function gridTimeRange(hours: TerminalHours | undefined, visits: Schedule
 // ---------- Filters ----------
 
 export type ScheduleFilters = {
-  directions: string[];
   equipment: string[];
   statuses: string[];
   coordinators: string[];
 };
 
 // An empty list means "any".
-export const DEFAULT_FILTERS: ScheduleFilters = { directions: [], equipment: [], statuses: ONGOING_STATUSES, coordinators: [] };
+export const DEFAULT_FILTERS: ScheduleFilters = { equipment: [], statuses: [], coordinators: [] };
 
 export const coordinatorKey = (v: ScheduledReservation) => (v.requestingUserEmail ?? "").toLowerCase();
 export const coordinatorName = (v: ScheduledReservation) => v.requestingUserName || v.requestingUserEmail || "Unknown";
@@ -104,15 +93,14 @@ export function visitEquipmentTypes(v: ScheduledReservation) {
 }
 
 export function matchesFilters(v: ScheduledReservation, f: ScheduleFilters) {
-  if (f.directions.length && !f.directions.includes(v.direction)) return false;
-  if (f.statuses.length && !f.statuses.includes(v.status)) return false;
+  if (f.statuses.length && !f.statuses.includes(displayStatus(v))) return false;
   if (f.coordinators.length && !f.coordinators.includes(coordinatorKey(v))) return false;
   if (f.equipment.length && !visitEquipmentTypes(v).some((e) => f.equipment.includes(e))) return false;
   return true;
 }
 
-// "3 units", "1 unit", or "2 units on BL-9" for a described request.
+// "3 units", "1 unit".
 export function unitSummary(v: ScheduledReservation) {
-  const count = v.moves.reduce((n, m) => n + (m.cargoUnitID ? 1 : m.quantity ?? 0), 0);
+  const count = v.moves.length;
   return `${count} ${count === 1 ? "unit" : "units"}`;
 }

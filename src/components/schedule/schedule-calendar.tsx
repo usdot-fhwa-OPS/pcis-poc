@@ -7,7 +7,7 @@ import classicThemePlugin from "@fullcalendar/react/themes/classic";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/classic/theme.css";
 import "@fullcalendar/react/themes/classic/palette.css";
-import { Ban, CheckCheck, CheckCircle2, ChevronDown, Clock, PlayCircle, TriangleAlert, UserX } from "lucide-react";
+import { AlarmClockOff, ChevronDown, Clock, PlayCircle, TriangleAlert } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -30,11 +30,9 @@ import {
   coordinatorName,
   DEFAULT_FILTERS,
   DEFAULT_TIME_ZONE,
-  DIRECTIONS,
-  directionColor,
-  directionLabel,
+  displayStatus,
   gridTimeRange,
-  isClosedStatus,
+  IMPORT_COLOR,
   matchesFilters,
   ScheduleFilters,
   STATUSES,
@@ -44,12 +42,9 @@ import {
 
 // A marker per status
 const STATUS_ICON: Record<string, LucideIcon> = {
-  REQUESTED: Clock,
-  CONFIRMED: CheckCircle2,
+  PENDING: Clock,
   IN_PROGRESS: PlayCircle,
-  COMPLETED: CheckCheck,
-  NO_SHOW: UserX,
-  CANCELLED: Ban,
+  LATE: AlarmClockOff,
 };
 
 type Option = { value: string; label: string };
@@ -107,16 +102,17 @@ function MultiSelectFilter({ label, options, selected, onChange }: {
 
 function EventBlock({ info }: { info: EventDisplayInfo }) {
   const visit = info.event.extendedProps.visit as ScheduledReservation;
-  const Icon = STATUS_ICON[visit.status] ?? Clock;
+  const status = displayStatus(visit);
+  const Icon = STATUS_ICON[status] ?? Clock;
   const isMonth = info.view.type === "dayGridMonth";
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight ${visit.status === "CANCELLED" ? "line-through" : ""}`}
-      title={`${coordinatorName(visit)} · ${statusLabel(visit.status)} · ${directionLabel(visit.direction)}`}
+      className="flex h-full w-full flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight"
+      title={`${coordinatorName(visit)} · ${statusLabel(status)}`}
     >
       <div className="flex min-w-0 items-center gap-1">
-        <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-white/90 p-px" aria-label={statusLabel(visit.status)}>
-          <Icon className="size-3" style={{ color: directionColor(visit.direction) }} aria-hidden />
+        <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-white/90 p-px" aria-label={statusLabel(status)}>
+          <Icon className={`size-3 ${status === "LATE" ? "text-red-600" : "text-blue-600"}`} aria-hidden />
         </span>
         {visit.changeRequested && <TriangleAlert className="size-3 shrink-0" aria-label="Change requested" />}
         {info.timeText && <span className="shrink-0 font-medium">{info.timeText}</span>}
@@ -140,7 +136,7 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
             <DialogHeader>
               <DialogTitle>Reservation {visit.confirmationCode}</DialogTitle>
               <DialogDescription>
-                {statusLabel(visit.status)} · {directionLabel(visit.direction)}
+                {statusLabel(displayStatus(visit))}
                 {visit.changeRequested ? " · Change requested" : ""}
                 {visit.overtimeAccepted ? " · Overtime" : ""}
               </DialogDescription>
@@ -175,7 +171,7 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
                 <thead className="bg-gray-50 text-left text-gray-600">
                   <tr>
                     <th className="px-3 py-2 font-medium">Cargo unit</th>
-                    <th className="px-3 py-2 font-medium">Direction</th>
+                    <th className="px-3 py-2 font-medium">Status</th>
                     <th className="px-3 py-2 font-medium">Equipment</th>
                     <th className="px-3 py-2 font-medium">Duration</th>
                   </tr>
@@ -183,8 +179,8 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
                 <tbody>
                   {visit.moves.map((m) => (
                     <tr key={m.moveId} className="border-t border-gray-100">
-                      <td className="px-3 py-2">{m.cargoUnitID ?? `${m.quantity ?? "?"} units (to be picked)`}</td>
-                      <td className="px-3 py-2">{directionLabel(m.direction)}</td>
+                      <td className="px-3 py-2">{m.cargoUnitID}</td>
+                      <td className="px-3 py-2">{m.pickupStatus}</td>
                       <td className="px-3 py-2">{m.equipmentLabel ?? "—"}</td>
                       <td className="px-3 py-2">{formatDuration(m.durationMins)}</td>
                     </tr>
@@ -274,8 +270,7 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
         title: coordinatorName(v),
         start: v.startAt,
         end: v.endAt,
-        color: directionColor(v.direction),
-        className: isClosedStatus(v.status) ? "opacity-60" : undefined,
+        color: IMPORT_COLOR,
         visit: v,
       })),
     [shown]
@@ -288,12 +283,6 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <MultiSelectFilter
-          label="Direction"
-          options={DIRECTIONS.map((d) => ({ value: d.value, label: d.label }))}
-          selected={filters.directions}
-          onChange={(directions) => setFilters((f) => ({ ...f, directions }))}
-        />
         <MultiSelectFilter
           label="Equipment"
           options={equipmentOptions}
@@ -323,12 +312,10 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-700">
-        {DIRECTIONS.map((d) => (
-          <span key={d.value} className="inline-flex items-center gap-1.5">
-            <span className="size-3 rounded-sm" style={{ backgroundColor: d.color }} aria-hidden />
-            {d.label}
-          </span>
-        ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded-sm" style={{ backgroundColor: IMPORT_COLOR }} aria-hidden />
+          Import pickup
+        </span>
         <span className="h-4 w-px bg-gray-300" aria-hidden />
         {STATUSES.map((s) => {
           const Icon = STATUS_ICON[s.value];

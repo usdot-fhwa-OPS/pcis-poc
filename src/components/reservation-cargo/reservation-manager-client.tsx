@@ -402,16 +402,14 @@ export const listEquipmentTypesForTerminal = async (terminalId: string): Promise
     return (await readJsonOrThrow(response)).items as EquipmentTypeOption[];
 }
 
-// Terminal schedule calendar (/schedule): a terminal's visits overlapping [from, to), for Terminal Operators.
-export type ScheduleDirection = 'IMPORT' | 'EXPORT' | 'MIXED'
-
+// Terminal schedule calendar (/schedule): a terminal's ongoing visits overlapping [from, to), for Terminal
+// Operators. Only what the Cargo Reservations "Ongoing" tab shows: import cargo pending or late for pickup.
 export type ScheduleMove = {
     moveId: string,
     sequence: number | null,
-    cargoUnitID: string | null,
-    // A "Describe units" move: this many units on the Bill of Lading, picked at review.
-    quantity: number | null,
-    direction: 'IMPORT' | 'EXPORT',
+    cargoUnitID: string,
+    // The cargo unit's status on the Ongoing tab.
+    pickupStatus: 'Pending Pick Up' | 'Late for Pick Up',
     moveType: string,
     equipmentType: string | null,
     equipmentLabel: string | null,
@@ -421,14 +419,15 @@ export type ScheduleMove = {
 export type ScheduledReservation = {
     reservationId: string,
     confirmationCode: string,
-    status: string,
+    status: 'CONFIRMED' | 'IN_PROGRESS',
+    // A cargo unit on the visit is "Late for Pick Up".
+    late: boolean,
     terminalId: string,
     startAt: string,
     endAt: string,
     durationMins: number,
     overtimeAccepted: boolean,
     changeRequested: boolean,
-    direction: ScheduleDirection,
     requestingUserEmail: string | null,
     requestingUserName: string | null,
     billOfLading: string | null,
