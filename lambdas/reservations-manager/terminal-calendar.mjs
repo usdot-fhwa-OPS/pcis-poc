@@ -1,8 +1,8 @@
 // Terminal Operator schedule calendar: a terminal's visits in a time window, for the /schedule page's month and
 // week views.
 //
-// It shows what the Cargo Reservations "Ongoing" tab shows: import cargo waiting to be picked up. A visit is listed
-// when it's CONFIRMED or IN_PROGRESS, and only with its import moves whose cargo unit is "Pending Pick Up" or
+// It shows what the Cargo Reservations "Ongoing" tab shows: cargo waiting to be moved. A visit is listed when it's
+// CONFIRMED or IN_PROGRESS, and only with its moves (import or export) whose cargo unit is "Pending Pick Up" or
 // "Late for Pick Up" on that visit (the old CargoUnits status the Ongoing tab reads). A visit with none is left out.
 
 import { GetCommand, QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
@@ -33,11 +33,22 @@ export const PENDING_PICKUP = "Pending Pick Up";
 export const LATE_FOR_PICKUP = "Late for Pick Up";
 const ONGOING_UNIT_STATUSES = [PENDING_PICKUP, LATE_FOR_PICKUP];
 
-// An import move: the stored direction, else a pickup (import cargo leaves the terminal on a pickup).
-export function isImportMove(move) {
+export const IMPORT = "IMPORT";
+export const EXPORT = "EXPORT";
+export const MIXED = "MIXED";
+
+// A move's direction: the stored one, else from its move type (a pickup takes import cargo out of the terminal).
+export function moveDirection(move) {
   const stored = String(move?.direction || "").toUpperCase();
-  if (stored) return stored === "IMPORT";
-  return String(move?.moveType || "PICKUP").toUpperCase() === "PICKUP";
+  if (stored === IMPORT || stored === EXPORT) return stored;
+  return String(move?.moveType || "PICKUP").toUpperCase() === "PICKUP" ? IMPORT : EXPORT;
+}
+
+// The visit's direction: IMPORT or EXPORT when all its moves agree, MIXED otherwise.
+export function visitDirection(moves) {
+  const directions = new Set(moves.map(moveDirection));
+  if (directions.size === 0) return IMPORT;
+  return directions.size === 1 ? [...directions][0] : MIXED;
 }
 
 // Whether a cargo unit is on the Ongoing tab for this visit. Units written before reservationId was stored on them
@@ -127,9 +138,9 @@ export function createTerminalCalendarRoutes({ db, response, verify, lookupUser 
     return Item;
   }
 
-  // The visit's import moves whose cargo unit is on the Ongoing tab, each with that unit's pickup status.
+  // The visit's moves whose cargo unit is on the Ongoing tab, each with that unit's pickup status.
   async function ongoingMoves(reservation) {
-    const moves = (await loadMoves(reservation.reservationId)).filter((m) => m.cargoUnitID && isImportMove(m));
+    const moves = (await loadMoves(reservation.reservationId)).filter((m) => m.cargoUnitID);
     const units = await Promise.all(moves.map((m) => getCargoUnit(m.cargoUnitID)));
     return moves
       .map((move, i) => ({ move, unit: units[i] }))
@@ -192,6 +203,7 @@ export function createTerminalCalendarRoutes({ db, response, verify, lookupUser 
           status: r.status,
           // A unit the TO marked late on the Ongoing tab.
           late: moves.some(({ unit }) => unit.reservationStatus === LATE_FOR_PICKUP),
+          direction: visitDirection(moves.map(({ move }) => move)),
           terminalId: r.terminalId,
           startAt: r.startAt,
           endAt: r.endAt,
@@ -210,6 +222,7 @@ export function createTerminalCalendarRoutes({ db, response, verify, lookupUser 
               sequence: move.sequence ?? null,
               cargoUnitID: move.cargoUnitID,
               pickupStatus: unit.reservationStatus,
+              direction: moveDirection(move),
               moveType: move.moveType || "PICKUP",
               equipmentType,
               equipmentLabel: equipmentType ? labels[equipmentType] || equipmentType : null,

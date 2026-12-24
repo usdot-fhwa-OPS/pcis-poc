@@ -4,10 +4,18 @@ import { toZonedWallClock } from "../reservation-cargo/reservation-format";
 
 export const DEFAULT_TIME_ZONE = "America/New_York";
 
-// ---------- Block colour and status markers ----------
+// ---------- Block colour, directions and statuses ----------
 
-// The calendar shows import cargo only, so every block has the same colour; status is the marker.
-export const IMPORT_COLOR = "#2563eb";
+// One colour for every block for now; statuses will get their own colours later. Direction is shown by an icon.
+export const BLOCK_COLOR = "#2563eb";
+
+export const DIRECTIONS = [
+  { value: "IMPORT", label: "Import" },
+  { value: "EXPORT", label: "Export" },
+  { value: "MIXED", label: "Import & export" },
+] as const;
+
+export const directionLabel = (direction: string) => DIRECTIONS.find((d) => d.value === direction)?.label ?? direction;
 
 // The Ongoing tab's pickup statuses: a visit is late when any of its units is "Late for Pick Up"; otherwise it's
 // pending pickup, or in progress once its slot has started.
@@ -77,13 +85,14 @@ export function gridTimeRange(hours: TerminalHours | undefined, visits: Schedule
 // ---------- Filters ----------
 
 export type ScheduleFilters = {
+  directions: string[];
   equipment: string[];
   statuses: string[];
   coordinators: string[];
 };
 
 // An empty list means "any".
-export const DEFAULT_FILTERS: ScheduleFilters = { equipment: [], statuses: [], coordinators: [] };
+export const DEFAULT_FILTERS: ScheduleFilters = { directions: [], equipment: [], statuses: [], coordinators: [] };
 
 export const coordinatorKey = (v: ScheduledReservation) => (v.requestingUserEmail ?? "").toLowerCase();
 export const coordinatorName = (v: ScheduledReservation) => v.requestingUserName || v.requestingUserEmail || "Unknown";
@@ -93,6 +102,7 @@ export function visitEquipmentTypes(v: ScheduledReservation) {
 }
 
 export function matchesFilters(v: ScheduledReservation, f: ScheduleFilters) {
+  if (f.directions.length && !f.directions.includes(v.direction)) return false;
   if (f.statuses.length && !f.statuses.includes(displayStatus(v))) return false;
   if (f.coordinators.length && !f.coordinators.includes(coordinatorKey(v))) return false;
   if (f.equipment.length && !visitEquipmentTypes(v).some((e) => f.equipment.includes(e))) return false;

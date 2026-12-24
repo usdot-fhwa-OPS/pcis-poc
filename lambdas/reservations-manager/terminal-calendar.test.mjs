@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { createTerminalCalendarRoutes, isImportMove, isOngoingUnit, RESERVATIONS_TERMINAL_START_GSI } from "./terminal-calendar.mjs";
+import { createTerminalCalendarRoutes, isOngoingUnit, moveDirection, visitDirection, RESERVATIONS_TERMINAL_START_GSI } from "./terminal-calendar.mjs";
 
 const response = (statusCode, body) => ({ statusCode, body });
 
@@ -34,7 +34,7 @@ const MOVES = [
   { moveId: "m2", reservationId: "r1", cargoUnitID: "MSCU-2", direction: "IMPORT", moveType: "PICKUP", equipmentType: "FORKLIFT", sequence: 2 },
   { moveId: "m1", reservationId: "r1", cargoUnitID: "HLCU-1", direction: "IMPORT", moveType: "PICKUP", equipmentType: "FORKLIFT", sequence: 1, durationMins: 45 },
   { moveId: "m3", reservationId: "r2", cargoUnitID: "TGHU-3", moveType: "PICKUP", equipmentType: "CRANE", sequence: 1 },
-  // Export move on the same visit: left out.
+  // Export move on the same visit.
   { moveId: "m4", reservationId: "r2", cargoUnitID: "EXPU-4", direction: "EXPORT", moveType: "DROPOFF", sequence: 2 },
   { moveId: "m5", reservationId: "r4", cargoUnitID: "REQU-5", direction: "IMPORT", sequence: 1 },
   { moveId: "m6", reservationId: "r5", cargoUnitID: "DONE-6", direction: "IMPORT", sequence: 1 },
@@ -91,7 +91,7 @@ const list = (db, params, claims = TO, lookupUser = async () => ({ name: "Old Ti
 const WEEK = { terminalId: "NHMT", from: "2026-12-14T06:00:00.000Z", to: "2026-12-21T06:00:00.000Z" };
 
 describe("GET /listTerminalSchedule", () => {
-  test("returns ongoing visits with their import cargo awaiting pickup, using the terminal/startAt GSI", async () => {
+  test("returns ongoing visits with their cargo awaiting pickup, using the terminal/startAt GSI", async () => {
     const db = fakeDb();
     const res = await list(db, { ...WEEK, from: "2026-12-14T00:30:00.000Z" });
     assert.equal(res.statusCode, 200);
@@ -102,18 +102,22 @@ describe("GET /listTerminalSchedule", () => {
     const [r2, r1] = res.body.items;
     assert.equal(r1.requestingUserName, "Robert Brown");
     assert.equal(r1.late, true);
+    assert.equal(r1.direction, "IMPORT");
     assert.deepEqual(r1.equipment, [{ equipmentType: "FORKLIFT", label: "Forklift" }]);
     assert.deepEqual(
       r1.moves.map((m) => [m.moveId, m.pickupStatus, m.durationMins, m.equipmentLabel]),
       [["m1", "Pending Pick Up", 45, "Forklift"], ["m2", "Late for Pick Up", 90, "Forklift"]]
     );
 
-    // Older reservation without a stored name: looked up. Its export move is left out.
+    // Older reservation without a stored name: looked up. An import and an export move: MIXED.
     assert.equal(r2.requestingUserName, "Old Timer");
     assert.equal(r2.late, false);
     assert.equal(r2.changeRequested, true);
-    assert.deepEqual(r2.moves.map((m) => m.cargoUnitID), ["TGHU-3"]);
-    assert.ok(!("direction" in r2));
+    assert.equal(r2.direction, "MIXED");
+    assert.deepEqual(r2.moves.map((m) => [m.cargoUnitID, m.direction, m.pickupStatus]), [
+      ["TGHU-3", "IMPORT", "Pending Pick Up"],
+      ["EXPU-4", "EXPORT", "Pending Pick Up"],
+    ]);
   });
 
   test("leaves out visits that aren't ongoing, have nothing awaiting pickup, or ended before the window", async () => {
@@ -151,10 +155,12 @@ describe("GET /listTerminalSchedule", () => {
 
 describe("helpers", () => {
   test("stored direction wins, else pickups are imports", () => {
-    assert.equal(isImportMove({ direction: "export", moveType: "PICKUP" }), false);
-    assert.equal(isImportMove({ moveType: "PICKUP" }), true);
-    assert.equal(isImportMove({ moveType: "DROPOFF" }), false);
-    assert.equal(isImportMove({}), true);
+    assert.equal(moveDirection({ direction: "export", moveType: "PICKUP" }), "EXPORT");
+    assert.equal(moveDirection({ moveType: "PICKUP" }), "IMPORT");
+    assert.equal(moveDirection({ moveType: "DROPOFF" }), "EXPORT");
+    assert.equal(moveDirection({}), "IMPORT");
+    assert.equal(visitDirection([{ direction: "EXPORT" }, { moveType: "DROPOFF" }]), "EXPORT");
+    assert.equal(visitDirection([]), "IMPORT");
   });
 
   test("a unit is ongoing when pending or late for pickup on this visit", () => {

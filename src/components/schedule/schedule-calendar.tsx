@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import FullCalendar from "@fullcalendar/react";
+import FullCalendar, { useCalendarController } from "@fullcalendar/react";
 import type { DatesSetInfo, EventClickInfo, EventDisplayInfo, EventInput } from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
@@ -7,8 +7,9 @@ import classicThemePlugin from "@fullcalendar/react/themes/classic";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/classic/theme.css";
 import "@fullcalendar/react/themes/classic/palette.css";
-import { AlarmClockOff, ChevronDown, Clock, PlayCircle, TriangleAlert } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ContainerLetterE } from "../icons/container-letter-e";
+import { ContainerLetterI } from "../icons/container-letter-i";
 
 import { Button } from "../ui/button";
 import {
@@ -30,9 +31,11 @@ import {
   coordinatorName,
   DEFAULT_FILTERS,
   DEFAULT_TIME_ZONE,
+  DIRECTIONS,
+  directionLabel,
   displayStatus,
   gridTimeRange,
-  IMPORT_COLOR,
+  BLOCK_COLOR,
   matchesFilters,
   ScheduleFilters,
   STATUSES,
@@ -40,14 +43,25 @@ import {
   unitSummary,
 } from "./schedule-model";
 
-// A marker per status
-const STATUS_ICON: Record<string, LucideIcon> = {
-  PENDING: Clock,
-  IN_PROGRESS: PlayCircle,
-  LATE: AlarmClockOff,
-};
+// Direction marker: the container "I" for imports, "E" for exports, both for a visit with each.
+function DirectionIcon({ direction, className = "size-3.5" }: { direction: string; className?: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-px" role="img" aria-label={directionLabel(direction)}>
+      {direction !== "EXPORT" && <ContainerLetterI className={className} aria-hidden />}
+      {direction !== "IMPORT" && <ContainerLetterE className={className} aria-hidden />}
+    </span>
+  );
+}
 
 type Option = { value: string; label: string };
+
+const VIEWS = [
+  { value: "dayGridMonth", label: "Month" },
+  { value: "timeGridWeek", label: "Week" },
+] as const;
+
+// Event times as HH:MM (24-hour) in every view, instead of FullCalendar's "7a" in month view.
+const EVENT_TIME_FORMAT = { hour: "2-digit", minute: "2-digit", hour12: false } as const;
 
 function MultiSelectFilter({ label, options, selected, onChange }: {
   label: string;
@@ -103,18 +117,14 @@ function MultiSelectFilter({ label, options, selected, onChange }: {
 function EventBlock({ info }: { info: EventDisplayInfo }) {
   const visit = info.event.extendedProps.visit as ScheduledReservation;
   const status = displayStatus(visit);
-  const Icon = STATUS_ICON[status] ?? Clock;
   const isMonth = info.view.type === "dayGridMonth";
   return (
     <div
       className="flex h-full w-full flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight"
-      title={`${coordinatorName(visit)} · ${statusLabel(status)}`}
+      title={`${coordinatorName(visit)} · ${directionLabel(visit.direction)} · ${statusLabel(status)}`}
     >
       <div className="flex min-w-0 items-center gap-1">
-        <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-white/90 p-px" aria-label={statusLabel(status)}>
-          <Icon className={`size-3 ${status === "LATE" ? "text-red-600" : "text-blue-600"}`} aria-hidden />
-        </span>
-        {visit.changeRequested && <TriangleAlert className="size-3 shrink-0" aria-label="Change requested" />}
+        <DirectionIcon direction={visit.direction} />
         {info.timeText && <span className="shrink-0 font-medium">{info.timeText}</span>}
         <span className="truncate">{coordinatorName(visit)}</span>
       </div>
@@ -136,7 +146,7 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
             <DialogHeader>
               <DialogTitle>Reservation {visit.confirmationCode}</DialogTitle>
               <DialogDescription>
-                {statusLabel(displayStatus(visit))}
+                {directionLabel(visit.direction)} · {statusLabel(displayStatus(visit))}
                 {visit.changeRequested ? " · Change requested" : ""}
                 {visit.overtimeAccepted ? " · Overtime" : ""}
               </DialogDescription>
@@ -171,6 +181,7 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
                 <thead className="bg-gray-50 text-left text-gray-600">
                   <tr>
                     <th className="px-3 py-2 font-medium">Cargo unit</th>
+                    <th className="px-3 py-2 font-medium">Direction</th>
                     <th className="px-3 py-2 font-medium">Status</th>
                     <th className="px-3 py-2 font-medium">Equipment</th>
                     <th className="px-3 py-2 font-medium">Duration</th>
@@ -180,7 +191,14 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
                   {visit.moves.map((m) => (
                     <tr key={m.moveId} className="border-t border-gray-100">
                       <td className="px-3 py-2">{m.cargoUnitID}</td>
-                      <td className="px-3 py-2">{m.pickupStatus}</td>
+                      <td className="px-3 py-2">
+                        <span className="inline-flex items-center gap-1.5">
+                          <DirectionIcon direction={m.direction ?? visit.direction} />
+                          {directionLabel(m.direction ?? visit.direction)}
+                        </span>
+                      </td>
+                      {/* The unit's Ongoing-tab status; the visit's when the API doesn't send one. */}
+                      <td className="px-3 py-2">{m.pickupStatus ?? statusLabel(displayStatus(visit))}</td>
                       <td className="px-3 py-2">{m.equipmentLabel ?? "—"}</td>
                       <td className="px-3 py-2">{formatDuration(m.durationMins)}</td>
                     </tr>
@@ -270,7 +288,7 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
         title: coordinatorName(v),
         start: v.startAt,
         end: v.endAt,
-        color: IMPORT_COLOR,
+        color: BLOCK_COLOR,
         visit: v,
       })),
     [shown]
@@ -280,9 +298,25 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
   const shading = useMemo(() => businessHours(terminal), [terminal]);
   const filtersChanged = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
 
+  // Our own toolbar (FullCalendar's buttons were low-contrast and didn't show the open view clearly).
+  const calendar = useCalendarController();
+  const viewType = calendar.view?.type ?? "timeGridWeek";
+  const todayShown = calendar.getButtonState().today?.isDisabled ?? false;
+  // Switching views always lands on the period that contains today.
+  const switchView = (view: string) => {
+    if (view !== viewType) calendar.changeView(view);
+    calendar.today();
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
+        <MultiSelectFilter
+          label="Direction"
+          options={DIRECTIONS.map((d) => ({ value: d.value, label: d.label }))}
+          selected={filters.directions}
+          onChange={(directions) => setFilters((f) => ({ ...f, directions }))}
+        />
         <MultiSelectFilter
           label="Equipment"
           options={equipmentOptions}
@@ -312,24 +346,12 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-700">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-3 rounded-sm" style={{ backgroundColor: IMPORT_COLOR }} aria-hidden />
-          Import pickup
-        </span>
-        <span className="h-4 w-px bg-gray-300" aria-hidden />
-        {STATUSES.map((s) => {
-          const Icon = STATUS_ICON[s.value];
-          return (
-            <span key={s.value} className="inline-flex items-center gap-1">
-              <Icon className="size-3.5 text-gray-600" aria-hidden />
-              {s.label}
-            </span>
-          );
-        })}
-        <span className="inline-flex items-center gap-1">
-          <TriangleAlert className="size-3.5 text-gray-600" aria-hidden />
-          Change requested
-        </span>
+        {DIRECTIONS.map((d) => (
+          <span key={d.value} className="inline-flex items-center gap-1.5">
+            <DirectionIcon direction={d.value} className="size-4" />
+            {d.label}
+          </span>
+        ))}
       </div>
 
       {error && (
@@ -339,11 +361,47 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
         </p>
       )}
 
-      <div className="rounded-md border border-gray-200 bg-white p-3">
+      <div className="rounded-md border border-gray-200 bg-white p-2">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" className="px-2" aria-label="Previous" onClick={() => calendar.prev()}>
+              <ChevronLeft aria-hidden />
+            </Button>
+            <Button variant="outline" size="sm" className="px-2" aria-label="Next" onClick={() => calendar.next()}>
+              <ChevronRight aria-hidden />
+            </Button>
+            <Button variant="outline" size="sm" disabled={todayShown} onClick={() => calendar.today()}>
+              Today
+            </Button>
+          </div>
+          <h2 className="text-base font-semibold text-gray-900" aria-live="polite">{calendar.view?.title}</h2>
+          <div role="group" aria-label="Calendar view" className="inline-flex rounded-md border border-gray-300 p-0.5">
+            {VIEWS.map((v) => {
+              const active = viewType === v.value;
+              return (
+                <button
+                  key={v.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => switchView(v.value)}
+                  className={
+                    "h-7 rounded px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 " +
+                    (active ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gray-100")
+                  }
+                >
+                  {v.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <FullCalendar
+          controller={calendar}
           plugins={[dayGridPlugin, timeGridPlugin, classicThemePlugin]}
           initialView="timeGridWeek"
-          headerToolbar={{ start: "prev,next today", center: "title", end: "dayGridMonth,timeGridWeek" }}
+          headerToolbar={false}
+          className="!text-[13px]"
+          eventTimeFormat={EVENT_TIME_FORMAT}
           timeZone={timeZone}
           weekends
           height="auto"
