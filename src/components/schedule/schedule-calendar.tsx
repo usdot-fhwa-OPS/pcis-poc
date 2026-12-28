@@ -7,9 +7,7 @@ import classicThemePlugin from "@fullcalendar/react/themes/classic";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/classic/theme.css";
 import "@fullcalendar/react/themes/classic/palette.css";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { ContainerLetterE } from "../icons/container-letter-e";
-import { ContainerLetterI } from "../icons/container-letter-i";
+import { ChevronDown, ChevronLeft, ChevronRight, Container } from "lucide-react";
 
 import { Button } from "../ui/button";
 import {
@@ -20,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { listTerminalSchedule, ScheduledReservation } from "../reservation-cargo/reservation-manager-client";
 import { formatDuration, formatReservationTime } from "../reservation-cargo/reservation-format";
@@ -35,23 +34,44 @@ import {
   directionLabel,
   displayStatus,
   gridTimeRange,
-  BLOCK_COLOR,
   matchesFilters,
+  pickupStatusTone,
   ScheduleFilters,
   STATUSES,
   statusLabel,
+  statusTone,
+  TONES,
+  type BadgeTone,
   unitSummary,
 } from "./schedule-model";
 
-// Direction marker: the container "I" for imports, "E" for exports, both for a visit with each.
-function DirectionIcon({ direction, className = "size-3.5" }: { direction: string; className?: string }) {
+const DIRECTION_LETTERS: Record<string, string> = { IMPORT: "I", EXPORT: "E", MIXED: "I+E" };
+
+// Direction marker: a container with a blue "I" (import), "E" (export) or "I+E" (both) beside it.
+function DirectionIcon({ direction, className = "size-4" }: { direction: string; className?: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-px" role="img" aria-label={directionLabel(direction)}>
-      {direction !== "EXPORT" && <ContainerLetterI className={className} aria-hidden />}
-      {direction !== "IMPORT" && <ContainerLetterE className={className} aria-hidden />}
+    <span className="inline-flex shrink-0 items-end gap-0.5" role="img" aria-label={directionLabel(direction)}>
+      <Container className={className} aria-hidden />
+      <span aria-hidden className="text-[10px] font-bold leading-none text-[#1447e6]">
+        {DIRECTION_LETTERS[direction] ?? "?"}
+      </span>
     </span>
   );
 }
+
+// Status pill in the design system's colours. Text on a coloured background is always medium weight or heavier.
+function Badge({ tone, children }: { tone: BadgeTone; children: React.ReactNode }) {
+  return (
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${TONES[tone].badge}`}>
+      {children}
+    </span>
+  );
+}
+
+const TAB_CLASS =
+  "data-[state=active]:sm:-mb-px pt-0 px-0 pb-2 data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-gray-900 rounded-none text-gray-500 hover:text-gray-700 data-[state=active]:text-gray-900 data-[state=active]:shadow-none";
+const PAGE_BUTTON_CLASS =
+  "flex items-center gap-1 px-2 py-1 rounded text-sm font-medium text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900";
 
 type Option = { value: string; label: string };
 
@@ -120,7 +140,7 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
   const isMonth = info.view.type === "dayGridMonth";
   return (
     <div
-      className="flex h-full w-full flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight"
+      className="flex h-full w-full flex-col overflow-hidden px-1 py-0.5 text-xs font-medium leading-tight"
       title={`${coordinatorName(visit)} · ${directionLabel(visit.direction)} · ${statusLabel(status)}`}
     >
       <div className="flex min-w-0 items-center gap-1">
@@ -129,7 +149,7 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
         <span className="truncate">{coordinatorName(visit)}</span>
       </div>
       {!isMonth && !info.isShort && (
-        <div className="truncate opacity-90">
+        <div className="truncate">
           {unitSummary(visit)} · {visit.equipment.map((e) => e.label).join(", ") || "No equipment"}
         </div>
       )}
@@ -145,10 +165,14 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
           <>
             <DialogHeader>
               <DialogTitle>Reservation {visit.confirmationCode}</DialogTitle>
-              <DialogDescription>
-                {directionLabel(visit.direction)} · {statusLabel(displayStatus(visit))}
-                {visit.changeRequested ? " · Change requested" : ""}
-                {visit.overtimeAccepted ? " · Overtime" : ""}
+              <DialogDescription className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-2 font-medium text-gray-700">
+                  <DirectionIcon direction={visit.direction} />
+                  {directionLabel(visit.direction)}
+                </span>
+                <Badge tone={statusTone(displayStatus(visit))}>{statusLabel(displayStatus(visit))}</Badge>
+                {visit.changeRequested && <Badge tone="amber">Change requested</Badge>}
+                {visit.overtimeAccepted && <Badge tone="gray">Overtime</Badge>}
               </DialogDescription>
             </DialogHeader>
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
@@ -192,13 +216,19 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
                     <tr key={m.moveId} className="border-t border-gray-100">
                       <td className="px-3 py-2">{m.cargoUnitID}</td>
                       <td className="px-3 py-2">
-                        <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-2 font-medium">
                           <DirectionIcon direction={m.direction ?? visit.direction} />
                           {directionLabel(m.direction ?? visit.direction)}
                         </span>
                       </td>
                       {/* The unit's Ongoing-tab status; the visit's when the API doesn't send one. */}
-                      <td className="px-3 py-2">{m.pickupStatus ?? statusLabel(displayStatus(visit))}</td>
+                      <td className="px-3 py-2">
+                        {m.pickupStatus ? (
+                          <Badge tone={pickupStatusTone(m.pickupStatus)}>{m.pickupStatus}</Badge>
+                        ) : (
+                          <Badge tone={statusTone(displayStatus(visit))}>{statusLabel(displayStatus(visit))}</Badge>
+                        )}
+                      </td>
                       <td className="px-3 py-2">{m.equipmentLabel ?? "—"}</td>
                       <td className="px-3 py-2">{formatDuration(m.durationMins)}</td>
                     </tr>
@@ -283,14 +313,19 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
 
   const events = useMemo<EventInput[]>(
     () =>
-      shown.map((v) => ({
-        id: v.reservationId,
-        title: coordinatorName(v),
-        start: v.startAt,
-        end: v.endAt,
-        color: BLOCK_COLOR,
-        visit: v,
-      })),
+      shown.map((v) => {
+        const tone = TONES[statusTone(displayStatus(v))];
+        return {
+          id: v.reservationId,
+          title: coordinatorName(v),
+          start: v.startAt,
+          end: v.endAt,
+          backgroundColor: tone.bg,
+          borderColor: tone.bg,
+          textColor: tone.text,
+          visit: v,
+        };
+      }),
     [shown]
   );
 
@@ -301,7 +336,6 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
   // Our own toolbar (FullCalendar's buttons were low-contrast and didn't show the open view clearly).
   const calendar = useCalendarController();
   const viewType = calendar.view?.type ?? "timeGridWeek";
-  const todayShown = calendar.getButtonState().today?.isDisabled ?? false;
   // Switching views always lands on the period that contains today.
   const switchView = (view: string) => {
     if (view !== viewType) calendar.changeView(view);
@@ -345,13 +379,18 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-700">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-medium text-gray-700">
         {DIRECTIONS.map((d) => (
-          <span key={d.value} className="inline-flex items-center gap-1.5">
-            <DirectionIcon direction={d.value} className="size-4" />
+          <span key={d.value} className="inline-flex items-center gap-2">
+            <DirectionIcon direction={d.value} className="size-5" />
             {d.label}
           </span>
         ))}
+        <span className="hidden h-4 w-px bg-gray-200 sm:block" aria-hidden />
+        {STATUSES.map((st) => (
+          <Badge key={st.value} tone={statusTone(st.value)}>{st.label}</Badge>
+        ))}
+        <Badge tone="amber">Change requested</Badge>
       </div>
 
       {error && (
@@ -361,62 +400,57 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
         </p>
       )}
 
-      <div className="rounded-md border border-gray-200 bg-white p-2">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-xl border border-gray-200 bg-white p-3">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" className="px-2" aria-label="Previous" onClick={() => calendar.prev()}>
-              <ChevronLeft aria-hidden />
-            </Button>
-            <Button variant="outline" size="sm" className="px-2" aria-label="Next" onClick={() => calendar.next()}>
-              <ChevronRight aria-hidden />
-            </Button>
-            <Button variant="outline" size="sm" disabled={todayShown} onClick={() => calendar.today()}>
+            <button type="button" className={PAGE_BUTTON_CLASS} onClick={() => calendar.prev()}>
+              <ChevronLeft className="h-4 w-4" aria-hidden />
+              Previous
+            </button>
+            <button type="button" className={PAGE_BUTTON_CLASS} onClick={() => calendar.next()}>
+              Next
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+            <Button size="sm" className="ml-2" onClick={() => calendar.today()}>
               Today
             </Button>
           </div>
           <h2 className="text-base font-semibold text-gray-900" aria-live="polite">{calendar.view?.title}</h2>
-          <div role="group" aria-label="Calendar view" className="inline-flex rounded-md border border-gray-300 p-0.5">
-            {VIEWS.map((v) => {
-              const active = viewType === v.value;
-              return (
-                <button
-                  key={v.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => switchView(v.value)}
-                  className={
-                    "h-7 rounded px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 " +
-                    (active ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gray-100")
-                  }
-                >
+          <Tabs value={viewType} onValueChange={switchView}>
+            <TabsList aria-label="Calendar view" className="h-auto gap-x-6 bg-transparent p-0">
+              {VIEWS.map((v) => (
+                <TabsTrigger key={v.value} value={v.value} className={TAB_CLASS}>
                   {v.label}
-                </button>
-              );
-            })}
-          </div>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </div>
-        <FullCalendar
-          controller={calendar}
-          plugins={[dayGridPlugin, timeGridPlugin, classicThemePlugin]}
-          initialView="timeGridWeek"
-          headerToolbar={false}
-          className="!text-[13px]"
-          eventTimeFormat={EVENT_TIME_FORMAT}
-          timeZone={timeZone}
-          weekends
-          height="auto"
-          allDaySlot={false}
-          nowIndicator
-          slotMinTime={slotMinTime}
-          slotMaxTime={slotMaxTime}
-          businessHours={shading}
-          dayMaxEvents={4}
-          eventDisplay="block"
-          events={events}
-          eventContent={(info: EventDisplayInfo) => <EventBlock info={info} />}
-          eventClick={(info: EventClickInfo) => setSelected(info.event.extendedProps.visit as ScheduledReservation)}
-          datesSet={onDatesSet}
-        />
+        <div className="overflow-hidden rounded-lg border border-gray-200">
+          <FullCalendar
+            controller={calendar}
+            plugins={[dayGridPlugin, timeGridPlugin, classicThemePlugin]}
+            initialView="timeGridWeek"
+            headerToolbar={false}
+            borderless
+            className="!text-[13px]"
+            eventTimeFormat={EVENT_TIME_FORMAT}
+            timeZone={timeZone}
+            weekends
+            height="auto"
+            allDaySlot={false}
+            nowIndicator
+            slotMinTime={slotMinTime}
+            slotMaxTime={slotMaxTime}
+            businessHours={shading}
+            dayMaxEvents={4}
+            eventDisplay="block"
+            events={events}
+            eventContent={(info: EventDisplayInfo) => <EventBlock info={info} />}
+            eventClick={(info: EventClickInfo) => setSelected(info.event.extendedProps.visit as ScheduledReservation)}
+            datesSet={onDatesSet}
+          />
+        </div>
       </div>
       <p className="text-xs text-gray-500">
         Times are in the terminal's time zone ({timeZone}). Shaded times are outside opening hours.

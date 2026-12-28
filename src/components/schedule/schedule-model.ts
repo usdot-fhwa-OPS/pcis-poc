@@ -7,7 +7,6 @@ export const DEFAULT_TIME_ZONE = "America/New_York";
 // ---------- Block colour, directions and statuses ----------
 
 // One colour for every block for now; statuses will get their own colours later. Direction is shown by an icon.
-export const BLOCK_COLOR = "#2563eb";
 
 export const DIRECTIONS = [
   { value: "IMPORT", label: "Import" },
@@ -31,6 +30,25 @@ export function displayStatus(v: ScheduledReservation) {
 }
 
 export const statusLabel = (status: string) => STATUSES.find((s) => s.value === status)?.label ?? status;
+
+// Design-system badge colours: Blue = pending pick up, Green = active/in progress, Red = late,
+// Amber = change requested. `badge` is for pills; `bg`/`text` are the same colours as hex for
+// FullCalendar event blocks (Tailwind blue-50/700, green-100/700, red-100/700, amber-100/700).
+export type BadgeTone = "blue" | "green" | "red" | "amber" | "gray";
+
+export const TONES: Record<BadgeTone, { badge: string; bg: string; text: string }> = {
+  blue: { badge: "bg-blue-50 hover:bg-blue-50/80 text-blue-700", bg: "#eff6ff", text: "#1d4ed8" },
+  green: { badge: "bg-green-100 hover:bg-green-100/80 text-green-700", bg: "#dcfce7", text: "#15803d" },
+  red: { badge: "bg-red-100 hover:bg-red-100/80 text-red-700", bg: "#fee2e2", text: "#b91c1c" },
+  amber: { badge: "bg-amber-100 hover:bg-amber-100/80 text-amber-700", bg: "#fef3c7", text: "#b45309" },
+  gray: { badge: "bg-gray-100 hover:bg-gray-100/80 text-gray-600", bg: "#f3f4f6", text: "#4b5563" },
+};
+
+const STATUS_TONE: Record<string, BadgeTone> = { PENDING: "blue", IN_PROGRESS: "green", LATE: "red" };
+export const statusTone = (status: string): BadgeTone => STATUS_TONE[status] ?? "gray";
+
+// A cargo unit's Ongoing-tab status ("Pending Pick Up" / "Late for Pick Up").
+export const pickupStatusTone = (pickupStatus: string): BadgeTone => (/late/i.test(pickupStatus) ? "red" : "blue");
 
 // ---------- Terminal hours → grid range and shading ----------
 
