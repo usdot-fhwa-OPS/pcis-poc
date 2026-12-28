@@ -141,12 +141,12 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
   return (
     <div
       className="flex h-full w-full flex-col overflow-hidden px-1 py-0.5 text-xs font-medium leading-tight"
-      title={`${coordinatorName(visit)} · ${directionLabel(visit.direction)} · ${statusLabel(status)}`}
+      title={`${visit.confirmationCode} · ${coordinatorName(visit)} · ${directionLabel(visit.direction)} · ${statusLabel(status)}`}
     >
       <div className="flex min-w-0 items-center gap-1">
         <DirectionIcon direction={visit.direction} />
         {info.timeText && <span className="shrink-0 font-medium">{info.timeText}</span>}
-        <span className="truncate">{coordinatorName(visit)}</span>
+        <span className="truncate">{visit.confirmationCode}</span>
       </div>
       {!isMonth && !info.isShort && (
         <div className="truncate">
@@ -244,6 +244,14 @@ function VisitDialog({ visit, timeZone, onClose }: { visit: ScheduledReservation
   );
 }
 
+// Older API builds don't send directions; those only ever returned import pickups.
+function withDirection(v: ScheduledReservation): ScheduledReservation {
+  const moves = v.moves.map((m) => (m.direction ? m : { ...m, direction: "IMPORT" as const }));
+  const kinds = new Set(moves.map((m) => m.direction));
+  const derived = kinds.size > 1 ? "MIXED" : kinds.has("EXPORT") ? "EXPORT" : "IMPORT";
+  return { ...v, moves, direction: v.direction ?? derived };
+}
+
 // Month and week calendar of one terminal's visits, in the terminal's time zone and opening hours.
 export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
   const timeZone = terminal.timezone || DEFAULT_TIME_ZONE;
@@ -277,7 +285,7 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
     setLoading(true);
     try {
       const result = await listTerminalSchedule(terminal.terminalId, range.from, range.to);
-      setVisits(result.items);
+      setVisits(result.items.map(withDirection));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -317,12 +325,12 @@ export function ScheduleCalendar({ terminal }: { terminal: TerminalHours }) {
         const tone = TONES[statusTone(displayStatus(v))];
         return {
           id: v.reservationId,
-          title: coordinatorName(v),
+          title: v.confirmationCode,
           start: v.startAt,
           end: v.endAt,
-          backgroundColor: tone.bg,
-          borderColor: tone.bg,
-          textColor: tone.text,
+          // FullCalendar v7 takes `color` (background) and `contrastColor` (text).
+          color: tone.bg,
+          contrastColor: tone.text,
           visit: v,
         };
       }),
