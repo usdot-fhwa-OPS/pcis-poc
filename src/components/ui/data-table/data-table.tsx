@@ -1,3 +1,5 @@
+"use client"
+
 import * as React from "react"
 
 import {
@@ -89,6 +91,7 @@ export function DataTable<TData, TValue>({ columns, data, meta}: DataTableProps<
             </div>
         </div>
         <DataTablePagination 
+            table={table}
             totalRows={totalRows}
             pageIndex={pageIndex}
             firstRow={firstRow}
