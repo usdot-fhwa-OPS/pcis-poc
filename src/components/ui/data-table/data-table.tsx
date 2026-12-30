@@ -17,8 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "../../ui/table"
-
-import DataTablePagination from '../data-table/data-table-pagination'
+import { DataTablePagination } from "../data-table/data-table-pagination"
 
 export interface DataTableMeta {
   setAtaAt:(requestId: string, newVal:string)=>void;

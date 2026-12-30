@@ -1,5 +1,3 @@
-import * as React from "react"
-
 import { Table } from "@tanstack/react-table"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 
@@ -13,8 +11,6 @@ interface DataTablePaginationProps<TData> {
 }
 
 export function DataTablePagination<TData>({ table, totalRows, pageIndex, firstRow, lastRow, pageCount }: DataTablePaginationProps<TData>) {
-// const DataTablePagination: React.FC<DataTablePaginationProps> = ({ totalRows, pageIndex, firstRow, lastRow, pageCount }) =>  {
-//     const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
 
     return(
         <>
@@ -85,5 +81,3 @@ export function DataTablePagination<TData>({ table, totalRows, pageIndex, firstR
         </>
     )
 }
-
-// export default DataTablePagination;
