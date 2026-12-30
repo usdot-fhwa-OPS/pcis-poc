@@ -44,9 +44,9 @@ export function DataTable<TData, TValue>({ columns, data, meta}: DataTableProps<
 
     const { pageIndex, pageSize } = table.getState().pagination
     const totalRows = table.getFilteredRowModel().rows.length
-    const firstRow = totalRows === 0 ? 0 : pageIndex * pageSize + 1
-    const lastRow = Math.min((pageIndex + 1) * pageSize, totalRows)
-    const pageCount = table.getPageCount()
+    // const firstRow = totalRows === 0 ? 0 : pageIndex * pageSize + 1
+    // const lastRow = Math.min((pageIndex + 1) * pageSize, totalRows)
+    // const pageCount = table.getPageCount()
 
     return (
         <>
@@ -93,9 +93,9 @@ export function DataTable<TData, TValue>({ columns, data, meta}: DataTableProps<
             table={table}
             totalRows={totalRows}
             pageIndex={pageIndex}
-            firstRow={firstRow}
-            lastRow={lastRow}
-            pageCount={pageCount}
+            firstRow={totalRows === 0 ? 0 : pageIndex * pageSize + 1}
+            lastRow={Math.min((pageIndex + 1) * pageSize, totalRows)}
+            pageCount={table.getPageCount()}
         />
         </>
     )
