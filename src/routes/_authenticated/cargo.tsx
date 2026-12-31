@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { useEffect, useState } from "react"
 import { CargoHolds, CargoStatus } from "../../components/cargo/cargo-availability"
-import { DataTable } from "../../components/cargo/cargo-table"
+// import { DataTable } from "../../components/cargo/cargo-table"
+import { DataTable } from "../../components/ui/data-table/data-table"
 import { listCargoUnits } from "../../components/cargo/cargo-units-client"
 import { columns } from "../../components/cargo/columns"
 
