@@ -3,7 +3,7 @@ import { Search } from "lucide-react"
 import { BerthRequestDomain } from "../berth-requests/berth-request-domain"
 import { isVesselArchived, isBerthPending, needsAttention } from "./vessel-activity-types"
 import { allColumns, inboundColumns, outboundColumns } from "./columns"
-import { DataTable } from "./data-table"
+import { DataTable } from "../ui/data-table/data-table"
 import { Checkbox } from "../ui/checkbox"
 
 interface VesselActivityTableProps {
