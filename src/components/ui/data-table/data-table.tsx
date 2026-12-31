@@ -18,9 +18,12 @@ import {
   TableRow,
 } from "../../ui/table"
 import { DataTablePagination } from "../data-table/data-table-pagination"
+import { CargoStatus } from "../../cargo/cargo-availability"
 
 export interface DataTableMeta {
   setAtaAt:(requestId: string, newVal:string)=>void;
+  updateCargo: (cargoUnitID: string, newName: string, newEmail: string) => void
+  updateCargoStatus?: (cargoUnitID: string, newStatus: CargoStatus) => void
 }
 
 interface DataTableProps<TData, TValue> {
